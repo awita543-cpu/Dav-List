@@ -1,0 +1,42 @@
+"use client";
+
+import Link from "next/link";
+import { FormEvent, useEffect, useState } from "react";
+import { supabase } from "@/lib/supabase";
+
+type Player = { id: string; username: string; country: string | null; points: number; avatar_url?: string | null };
+type Demon = { id: string; position: number; name: string; creator: string | null; points: number; image_url?: string | null };
+
+export default function Home() {
+  const [players,setPlayers]=useState<Player[]>([]); const [demons,setDemons]=useState<Demon[]>([]);
+  const [loading,setLoading]=useState(true); const [error,setError]=useState("");
+  const [playerName,setPlayerName]=useState(""); const [country,setCountry]=useState(""); const [demonName,setDemonName]=useState("");
+  const [description,setDescription]=useState(""); const [videoUrl,setVideoUrl]=useState(""); const [video,setVideo]=useState<File|null>(null);
+  const [sending,setSending]=useState(false); const [submitMessage,setSubmitMessage]=useState(""); const [submitError,setSubmitError]=useState("");
+
+  useEffect(()=>{ async function load(){ if(!supabase){setLoading(false);return;} const [p,d]=await Promise.all([
+    supabase.from("player_rankings").select("id,username,country,avatar_url,points").limit(10),
+    supabase.from("demons").select("id,position,name,creator,points,image_url").eq("is_active",true).order("position").limit(10)
+  ]); if(p.error||d.error)setError("No se pudieron cargar los rankings. Revisa la configuración de Supabase."); setPlayers((p.data??[]) as Player[]);setDemons((d.data??[]) as Demon[]);setLoading(false); } load(); },[]);
+
+  async function submitRecord(e:FormEvent){ e.preventDefault();setSubmitError("");setSubmitMessage("");if(!supabase)return setSubmitError("La base de datos todavía no está conectada.");
+    if(!video&&!videoUrl.trim())return setSubmitError("Adjunta un vídeo o pega un enlace de prueba.");
+    if(video && (!video.type.startsWith("video/") || video.size>50*1024*1024))return setSubmitError("El archivo debe ser un vídeo de máximo 50 MB.");
+    setSending(true);let videoPath:string|null=null;
+    try { if(video){ const safeName=video.name.replace(/[^a-zA-Z0-9._-]/g,"_");videoPath=`submissions/${crypto.randomUUID()}-${safeName}`;
+      const {error:uploadError}=await supabase.storage.from("dav-media").upload(videoPath,video,{contentType:video.type,upsert:false});if(uploadError)throw uploadError; }
+      const {error:insertError}=await supabase.from("submissions").insert({player_name:playerName.trim(),country:country.trim()||null,demon_name:demonName.trim(),description:description.trim(),video_path:videoPath,video_url:videoUrl.trim()||null});
+      if(insertError)throw insertError;setSubmitMessage("¡Envío recibido! Tu récord quedó pendiente de revisión.");setPlayerName("");setCountry("");setDemonName("");setDescription("");setVideoUrl("");setVideo(null);const fileInput=document.getElementById("proof-video") as HTMLInputElement|null;if(fileInput)fileInput.value="";
+    }catch(err){setSubmitError(err instanceof Error?err.message:"No se pudo enviar el récord.");}finally{setSending(false);} }
+
+  return <main className="shell">
+    <header className="topbar"><Link href="/" className="brand">DAV<span>.</span>LIST<div className="kicker">INDEPENDENT GD RANKINGS</div></Link><nav className="nav"><a href="#players">Jugadores</a><a href="#demons">Demon List</a><a href="#submit">Enviar récord</a><Link href="/admin">Administración</Link></nav></header>
+    <section className="hero"><div className="eyebrow">GEOMETRY DASH · COMPETITIVE RANKINGS</div><h1>THE PLAYER <span style={{color:"var(--accent)"}}>RANKING.</span></h1><p>Una clasificación independiente de Geometry Dash basada en récords enviados por la comunidad y revisados por el equipo DAV.</p></section>
+    <section className="stats"><div className="stat"><span>JUGADORES</span><strong>{loading?"—":players.length}</strong></div><div className="stat"><span>NIVELES</span><strong>{loading?"—":demons.length}</strong></div><div className="stat"><span>SISTEMA</span><strong>RÉCORDS</strong></div></section>
+    {!supabase&&<div className="notice">Base de datos desconectada. Configura las variables de Supabase.</div>}{error&&<div className="notice">{error}</div>}
+    <section id="players"><div className="section-head"><h2>Ranking de jugadores</h2><span>TOP 10 · POR PUNTOS</span></div><div className="table-wrap"><table className="table"><thead><tr><th>#</th><th>JUGADOR</th><th className="hide-mobile">PAÍS</th><th style={{textAlign:"right"}}>PUNTOS</th></tr></thead><tbody>{loading?<tr><td colSpan={4} className="empty">Cargando…</td></tr>:players.length?players.map((p,i)=><tr key={p.id}><td className="rank">{String(i+1).padStart(2,"0")}</td><td><div className="player-cell">{p.avatar_url?<img src={p.avatar_url} alt=""/>:<span className="avatar-placeholder">{p.username.slice(0,1).toUpperCase()}</span>}<strong>{p.username}</strong></div></td><td className="muted hide-mobile">{p.country||"—"}</td><td className="points">{Number(p.points).toLocaleString("es-CO")}</td></tr>):<tr><td colSpan={4} className="empty">Todavía no hay jugadores.</td></tr>}</tbody></table></div></section>
+    <section id="demons"><div className="section-head"><h2>Demon List</h2><span>TOP 10 · NIVELES MÁS DIFÍCILES</span></div><div className="table-wrap"><table className="table"><thead><tr><th>#</th><th>NIVEL</th><th className="hide-mobile">CREADOR</th><th style={{textAlign:"right"}}>PUNTOS</th></tr></thead><tbody>{loading?<tr><td colSpan={4} className="empty">Cargando…</td></tr>:demons.length?demons.map(d=><tr key={d.id}><td className="rank">{String(d.position).padStart(2,"0")}</td><td><div className="player-cell">{d.image_url?<img src={d.image_url} alt=""/>:<span className="avatar-placeholder">◆</span>}<strong>{d.name}</strong></div></td><td className="muted hide-mobile">{d.creator||"—"}</td><td className="points">{Number(d.points).toLocaleString("es-CO")}</td></tr>):<tr><td colSpan={4} className="empty">Todavía no hay niveles.</td></tr>}</tbody></table></div></section>
+    <section id="submit" className="submit-section"><div className="section-head"><h2>Enviar una completación</h2><span>ENVÍO PÚBLICO · SIN CUENTA</span></div><div className="form-card submit-card"><p className="muted">Completa los datos y adjunta tu vídeo directamente desde el celular o pega un enlace. El récord no suma puntos hasta que un administrador lo revise y apruebe.</p><form onSubmit={submitRecord}><div className="admin-grid"><div className="field"><label>NOMBRE DE JUGADOR *</label><input value={playerName} onChange={e=>setPlayerName(e.target.value)} maxLength={40} required placeholder="Tu nickname"/></div><div className="field"><label>PAÍS (OPCIONAL)</label><input value={country} onChange={e=>setCountry(e.target.value)} maxLength={40} placeholder="País"/></div><div className="field"><label>NIVEL COMPLETADO *</label><input value={demonName} onChange={e=>setDemonName(e.target.value)} maxLength={100} required placeholder="Nombre del demon"/></div><div className="field"><label>VÍDEO DESDE TU DISPOSITIVO</label><input id="proof-video" type="file" accept="video/mp4,video/webm,video/quicktime,.mp4,.webm,.mov" onChange={e=>setVideo(e.target.files?.[0]??null)}/><small className="muted">Máximo 50 MB en esta configuración. También puedes enviar un enlace.</small></div></div><div className="field"><label>DESCRIPCIÓN / EXPLICACIÓN *</label><textarea value={description} onChange={e=>setDescription(e.target.value)} required minLength={5} maxLength={1500} rows={4} placeholder="Explica tu récord, versión del juego, si usaste algún modificador permitido, etc."/></div><div className="field"><label>ENLACE DEL VÍDEO (OPCIONAL)</label><input type="url" value={videoUrl} onChange={e=>setVideoUrl(e.target.value)} placeholder="https://youtube.com/... o Google Drive"/></div><button className="primary" disabled={sending}>{sending?"Enviando vídeo y récord…":"Enviar récord"}</button>{submitMessage&&<div className="status">{submitMessage}</div>}{submitError&&<div className="error">{submitError}</div>}</form></div></section>
+    <footer className="footer"><span>DAV LIST · COMMUNITY RANKINGS</span><span>NOT AFFILIATED WITH POINTERCRATE</span></footer>
+  </main>;
+}
