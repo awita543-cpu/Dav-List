@@ -18,11 +18,11 @@ async function shrink(file: File): Promise<{ blob: Blob; ext: string }> {
   return { blob: file, ext: file.name.split(".").pop()?.toLowerCase() || "jpg" };
 }
 
-export async function uploadImage(file: File, folder: "avatars" | "levels"): Promise<string> {
+export async function uploadImage(file: File, folder: "avatars" | "levels", userId?: string): Promise<string> {
   if (!supabase) throw new Error("La base de datos no está conectada.");
   if (!file.type.startsWith("image/")) throw new Error("El archivo debe ser una imagen.");
   const { blob, ext } = await shrink(file);
-  const path = `${folder}/${crypto.randomUUID()}.${ext}`;
+  const path = `${folder}/${userId ? `${userId}/` : ""}${crypto.randomUUID()}.${ext}`;
   const { error } = await supabase.storage
     .from("dav-images")
     .upload(path, blob, { contentType: blob.type || file.type, cacheControl: "31536000" });

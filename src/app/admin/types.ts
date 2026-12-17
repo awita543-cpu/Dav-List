@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import type { PermKey, StaffMe } from "@/lib/perms";
 
 export type Submission = {
   id: string;
@@ -11,6 +12,8 @@ export type Submission = {
   status: string;
   submitted_at: string;
   review_note: string | null;
+  user_id: string | null;
+  player_id: string | null;
 };
 
 export type Player = {
@@ -21,6 +24,12 @@ export type Player = {
   manual_points: number;
   avatar_url: string | null;
   is_banned: boolean;
+  ban_until: string | null;
+  ban_reason: string | null;
+  created_by: string | null;
+  name_color: string | null;
+  description: string | null;
+  lock_avatar: boolean;
 };
 
 export type Demon = {
@@ -31,6 +40,9 @@ export type Demon = {
   points: number;
   image_url: string | null;
   is_active: boolean;
+  name_color: string | null;
+  creator_color: string | null;
+  description: string | null;
 };
 
 export type VideoLinks = { play: string; download: string };
@@ -42,6 +54,8 @@ export type Completion = { player_id: string; demon_id: string };
 export type Ctx = {
   db: SupabaseClient;
   userId: string;
+  me: StaffMe;
+  can: (key: PermKey) => boolean;
   busy: string;
   run: (key: string, job: () => Promise<string | void>) => Promise<void>;
   fail: (text: string) => void;

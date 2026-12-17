@@ -1,8 +1,10 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { ColorField } from "@/components/ColorField";
 import { ImagePicker } from "@/components/ImagePicker";
 import { uploadImage } from "@/lib/images";
+import { banActive, safeColor } from "@/lib/perms";
 import type { Completion, Ctx, Demon, Player } from "./types";
 
 type DemonsTabProps = { ctx: Ctx; demons: Demon[]; players: Player[]; completions: Completion[] };
@@ -51,7 +53,12 @@ function DemonCard({ ctx, demon, players, completerIds }: DemonCardProps) {
   const [active, setActive] = useState(demon.is_active);
   const [file, setFile] = useState<File | null>(null);
   const [pick, setPick] = useState("");
+  const [nameColor, setNameColor] = useState(demon.name_color ?? "");
+  const [creatorColor, setCreatorColor] = useState(demon.creator_color ?? "");
+  const [description, setDescription] = useState(demon.description ?? "");
   const busy = ctx.busy === demon.id;
+  const canEdit = ctx.can("edit_demons");
+  const canComplete = ctx.can("manage_completions");
 
   useEffect(() => {
     setName(demon.name);
@@ -59,14 +66,17 @@ function DemonCard({ ctx, demon, players, completerIds }: DemonCardProps) {
     setPoints(String(demon.points));
     setPosition(String(demon.position));
     setActive(demon.is_active);
-  }, [demon.name, demon.creator, demon.points, demon.position, demon.is_active]);
+    setNameColor(demon.name_color ?? "");
+    setCreatorColor(demon.creator_color ?? "");
+    setDescription(demon.description ?? "");
+  }, [demon.name, demon.creator, demon.points, demon.position, demon.is_active, demon.name_color, demon.creator_color, demon.description]);
 
   const completers = useMemo(
     () => players.filter((player) => completerIds.includes(player.id)),
     [players, completerIds],
   );
   const candidates = useMemo(
-    () => players.filter((player) => !player.is_banned && !completerIds.includes(player.id)),
+    () => players.filter((player) => !banActive(player) && !completerIds.includes(player.id)),
     [players, completerIds],
   );
 
@@ -81,7 +91,16 @@ function DemonCard({ ctx, demon, players, completerIds }: DemonCardProps) {
       const image = file ? await uploadImage(file, "levels") : demon.image_url;
       const { error } = await ctx.db
         .from("demons")
-        .update({ name: title, creator: creator.trim() || null, points: value, is_active: active, image_url: image })
+        .update({
+          name: title,
+          creator: creator.trim() || null,
+          points: value,
+          is_active: active,
+          image_url: image,
+          name_color: safeColor(nameColor) ?? null,
+          creator_color: safeColor(creatorColor) ?? null,
+          description: description.trim() || null,
+        })
         .eq("id", demon.id);
       if (error) throw error;
       if (target !== demon.position) {
@@ -142,8 +161,8 @@ function DemonCard({ ctx, demon, players, completerIds }: DemonCardProps) {
         <span className="rank">#{demon.position}</span>
         {demon.image_url ? <img className="demon-thumb" src={demon.image_url} alt="" /> : <span className="avatar-placeholder">◆</span>}
         <span className="manage-title">
-          <strong>{demon.name}</strong>
-          <small className="muted">{demon.creator || "Sin creador"}</small>
+          <strong style={{ color: safeColor(demon.name_color) }}>{demon.name}</strong>
+          <small className="muted" style={{ color: safeColor(demon.creator_color) }}>{demon.creator || "Sin creador"}</small>
         </span>
         <span className="manage-side">
           {demon.is_active ? <span className="points">{demon.points} pts</span> : <span className="badge danger">OCULTO</span>}
@@ -153,6 +172,8 @@ function DemonCard({ ctx, demon, players, completerIds }: DemonCardProps) {
 
       {open && (
         <div className="manage-body">
+          {canEdit ? (
+            <>
           <div className="admin-grid">
             <div className="field">
               <label>NOMBRE</label>
@@ -175,6 +196,12 @@ function DemonCard({ ctx, demon, players, completerIds }: DemonCardProps) {
             <input type="checkbox" checked={active} onChange={(event) => setActive(event.target.checked)} />
             Visible en la lista pública
           </label>
+          <ColorField label="COLOR DEL NOMBRE DEL NIVEL" value={nameColor} onChange={setNameColor} />
+          <ColorField label="COLOR DEL NOMBRE DEL CREADOR" value={creatorColor} onChange={setCreatorColor} />
+          <div className="field">
+            <label>DESCRIPCIÓN (se ve en “Ver más”)</label>
+            <textarea rows={3} maxLength={600} value={description} onChange={(event) => setDescription(event.target.value)} />
+          </div>
           <ImagePicker label="IMAGEN DEL NIVEL" file={file} currentUrl={demon.image_url} onChange={setFile} wide />
           <div className="action-row">
             <button className="primary" disabled={busy} onClick={save}>
@@ -187,19 +214,26 @@ function DemonCard({ ctx, demon, players, completerIds }: DemonCardProps) {
             )}
           </div>
 
+            </>
+          ) : (
+            <p className="muted help">🔒 No tienes permiso para editar niveles.</p>
+          )}
+
           <h4>Completaciones ({completers.length})</h4>
           <div className="chips">
             {completers.map((player) => (
               <span className="chip" key={player.id}>
                 {player.username}
-                <button type="button" aria-label={`Quitar a ${player.username}`} disabled={busy} onClick={() => removeCompletion(player)}>
-                  ✕
-                </button>
+                {canComplete && (
+                  <button type="button" aria-label={`Quitar a ${player.username}`} disabled={busy} onClick={() => removeCompletion(player)}>
+                    ✕
+                  </button>
+                )}
               </span>
             ))}
             {!completers.length && <span className="muted">Nadie lo ha completado todavía.</span>}
           </div>
-          <div className="inline-form">
+          {canComplete && <div className="inline-form">
             <select value={pick} onChange={(event) => setPick(event.target.value)}>
               <option value="">Seleccionar jugador</option>
               {candidates.map((player) => (
@@ -211,14 +245,18 @@ function DemonCard({ ctx, demon, players, completerIds }: DemonCardProps) {
             <button className="secondary" disabled={busy} onClick={addCompletion}>
               Añadir completación
             </button>
-          </div>
+          </div>}
 
-          <h4>Zona de control</h4>
-          <div className="action-row">
-            <button className="danger-btn" disabled={busy} onClick={removeDemon}>
-              Eliminar nivel
-            </button>
-          </div>
+          {ctx.can("delete_demons") && (
+            <>
+              <h4>Zona de control</h4>
+              <div className="action-row">
+                <button className="danger-btn" disabled={busy} onClick={removeDemon}>
+                  Eliminar nivel
+                </button>
+              </div>
+            </>
+          )}
         </div>
       )}
     </article>

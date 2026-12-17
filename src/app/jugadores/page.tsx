@@ -1,0 +1,85 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useMemo, useState } from "react";
+import { CountryLabel } from "@/components/Flag";
+import { PlayerName } from "@/components/PlayerName";
+import { supabase } from "@/lib/supabase";
+
+type Player = {
+  id: string;
+  username: string;
+  country: string | null;
+  country_code: string | null;
+  avatar_url: string | null;
+  points: number;
+  completions: number;
+  name_color: string | null;
+  description: string | null;
+  role_label: string | null;
+  role_color: string | null;
+  verified: boolean;
+};
+
+const PAGE = 20;
+
+export default function PlayersPage() {
+  const [players, setPlayers] = useState<Player[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [query, setQuery] = useState("");
+  const [shown, setShown] = useState(PAGE);
+
+  useEffect(() => {
+    if (!supabase) {
+      setLoading(false);
+      return;
+    }
+    supabase
+      .from("player_rankings")
+      .select("id,username,country,country_code,avatar_url,points,completions,name_color,description,role_label,role_color,verified")
+      .then(({ data, error: failure }) => {
+        if (failure) setError("No se pudo cargar el ranking.");
+        setPlayers((data ?? []) as Player[]);
+        setLoading(false);
+      });
+  }, []);
+
+  const ranked = useMemo(() => players.map((player, index) => ({ ...player, rank: index + 1 })), [players]);
+  const filtered = useMemo(() => {
+    const text = query.trim().toLowerCase();
+    return text ? ranked.filter((player) => player.username.toLowerCase().includes(text)) : ranked;
+  }, [ranked, query]);
+
+  return (
+    <main className="shell">
+      <header className="topbar">
+        <Link href="/" className="brand">DAV<span>.</span>LIST<div className="kicker">INDEPENDENT GD RANKINGS</div></Link>
+        <nav className="nav"><Link href="/">← Inicio</Link><Link href="/demons">Demon List</Link></nav>
+      </header>
+      <section className="hero">
+        <div className="eyebrow">RANKING COMPLETO</div>
+        <h1>TODOS LOS <span style={{ color: "var(--accent)" }}>JUGADORES.</span></h1>
+      </section>
+      <div className="field"><input placeholder="Buscar jugador…" value={query} onChange={(e) => { setQuery(e.target.value); setShown(PAGE); }} /></div>
+      {error && <div className="notice">{error}</div>}
+      <div className="big-list">
+        {loading ? <div className="empty panel">Cargando…</div> : filtered.slice(0, shown).map((player) => (
+          <article className="big-card" key={player.id}>
+            <span className="big-rank">#{String(player.rank).padStart(2, "0")}</span>
+            {player.avatar_url ? <img className="big-avatar" src={player.avatar_url} alt="" /> : <span className="big-avatar blank">{player.username.slice(0, 1).toUpperCase()}</span>}
+            <div className="big-body">
+              <h3><PlayerName name={player.username} color={player.name_color} roleLabel={player.role_label} roleColor={player.role_color} verified={player.verified} /></h3>
+              <div className="muted big-meta"><CountryLabel code={player.country_code} name={player.country} /><span>{player.completions} completaciones</span></div>
+              {player.description ? <p>{player.description}</p> : <p className="muted">Sin descripción.</p>}
+            </div>
+            <div className="big-points">{Number(player.points).toLocaleString("es-CO")}<small>PUNTOS</small></div>
+          </article>
+        ))}
+        {!loading && !filtered.length && <div className="empty panel">No hay jugadores.</div>}
+      </div>
+      {filtered.length > shown && <div className="more-row"><button className="more-btn" onClick={() => setShown(shown + PAGE)}>Mostrar más ({filtered.length - shown} restantes)</button></div>}
+      <footer className="footer"><span>DAV LIST · COMMUNITY RANKINGS</span><span>NOT AFFILIATED WITH POINTERCRATE</span></footer>
+    </main>
+  );
+}

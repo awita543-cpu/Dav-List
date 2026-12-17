@@ -20,22 +20,18 @@ Independent Geometry Dash rankings built with Next.js and Supabase.
 
 1. Create a Supabase project.
 2. Open **SQL Editor** and run the complete `supabase/schema.sql` file. For an existing installation, this script adds the new columns, submissions table, policies and storage buckets. If your existing `player_rankings` view has dependent objects and the `drop view` statement fails, update the view manually after checking dependencies.
-3. In **Authentication → Users**, create the first admin account.
-4. Copy that user's UUID and run:
-
-```sql
-insert into public.staff (user_id, role)
-values ('PASTE-USER-UUID-HERE', 'admin');
-```
-
-5. Add the project URL and anon key to `.env.local`:
+3. In **Authentication → Users**, make sure the owner account (`dmmcraftoficial@gmail.com`) exists. `schema.sql` marks it as **owner** automatically (and also if it is created later). To change the owner e-mail, edit `dav_owner_email()` at the top of `schema.sql`.
+4. Add the project URL, anon key and (server only) service-role key to `.env.local` / Vercel:
 
 ```env
 NEXT_PUBLIC_SUPABASE_URL=https://YOUR_PROJECT.supabase.co
 NEXT_PUBLIC_SUPABASE_ANON_KEY=YOUR_SUPABASE_ANON_KEY
+SUPABASE_SERVICE_ROLE_KEY=YOUR_SERVICE_ROLE_KEY
 ```
 
-6. Run `npm install` then `npm run dev`, or deploy the repository to Vercel with the same environment variables.
+The service-role key is only used by `/api/staff` (server side) so the owner can create admin accounts and change passwords. Never prefix it with `NEXT_PUBLIC_`.
+
+5. Run `npm install` then `npm run dev`, or deploy the repository to Vercel with the same environment variables.
 
 ## Video uploads
 
@@ -45,9 +41,18 @@ The `dav-media` bucket is private. Anonymous visitors can upload evidence but ca
 
 The `dav-images` bucket is public for profile and level thumbnails. Only staff accounts can upload or manage its contents. Do not store private evidence in this bucket.
 
+## Roles and permissions
+
+- **Owner**: every permission, always. Cannot be banned or removed.
+- **Staff** (admin, helper, …): only the permissions the owner enables in *Admin → Equipo*. Role name and colour are free text.
+- A banned staff member (permanent or until a date) loses every permission and sees the ban message with the reason.
+- Photo rule: staff without “change any player photo” can only change the photo of players they added themselves.
+- Optional player accounts live at `/cuenta`; the owner links them to ranking players in *Admin → Cuentas*.
+- Rules (ES/EN), credits, hero text and announcement are edited in *Admin → Sitio*.
+
 ## Access control
 
-The `/admin` page checks membership in `public.staff`, and database/storage RLS policies enforce staff permissions independently of the UI. Never expose a Supabase service-role key in the browser. Public visitors can only insert pending submissions; they cannot read the inbox, approve records, award points, or edit rankings.
+The `/admin` page checks membership in `public.staff`, and database triggers, RLS policies and storage policies enforce each permission independently of the UI. Never expose a Supabase service-role key in the browser. Public visitors can only insert pending submissions; they cannot read the inbox, approve records, award points, or edit rankings.
 
 ## Changelog
 

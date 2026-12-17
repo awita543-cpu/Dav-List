@@ -1,10 +1,27 @@
+-- DAV List v1.7.0 — esquema completo (se puede ejecutar varias veces).
+-- Ejecuta TODO este archivo en Supabase → SQL Editor.
+
 create extension if not exists pgcrypto;
+
+-- ───────────────────────── Tablas base ─────────────────────────
 
 create table if not exists public.staff (
   user_id uuid primary key references auth.users(id) on delete cascade,
-  role text not null default 'admin' check (role in ('admin','moderator')),
+  role text not null default 'admin',
   created_at timestamptz not null default now()
 );
+alter table public.staff drop constraint if exists staff_role_check;
+alter table public.staff add column if not exists is_owner boolean not null default false;
+alter table public.staff add column if not exists email text;
+alter table public.staff add column if not exists display_name text;
+alter table public.staff add column if not exists role_label text not null default 'Administrador';
+alter table public.staff add column if not exists role_color text;
+alter table public.staff add column if not exists permissions jsonb not null default '{}'::jsonb;
+alter table public.staff add column if not exists is_banned boolean not null default false;
+alter table public.staff add column if not exists banned_until timestamptz;
+alter table public.staff add column if not exists ban_reason text;
+alter table public.staff add column if not exists banned_at timestamptz;
+alter table public.staff add column if not exists created_by uuid;
 
 create table if not exists public.players (
   id uuid primary key default gen_random_uuid(),
@@ -18,6 +35,12 @@ alter table public.players add column if not exists avatar_url text;
 alter table public.players add column if not exists manual_points integer not null default 0;
 alter table public.players add column if not exists country_code text;
 alter table public.players add column if not exists is_banned boolean not null default false;
+alter table public.players add column if not exists ban_until timestamptz;
+alter table public.players add column if not exists ban_reason text;
+alter table public.players add column if not exists created_by uuid;
+alter table public.players add column if not exists name_color text;
+alter table public.players add column if not exists description text;
+alter table public.players add column if not exists lock_avatar boolean not null default false;
 
 create table if not exists public.demons (
   id uuid primary key default gen_random_uuid(),
@@ -30,6 +53,10 @@ create table if not exists public.demons (
   created_at timestamptz not null default now()
 );
 alter table public.demons add column if not exists image_url text;
+alter table public.demons add column if not exists name_color text;
+alter table public.demons add column if not exists creator_color text;
+alter table public.demons add column if not exists description text;
+alter table public.demons add column if not exists created_by uuid;
 alter table public.demons drop constraint if exists demons_position_key;
 alter table public.demons add constraint demons_position_key unique (position) deferrable initially immediate;
 
@@ -60,61 +87,459 @@ create table if not exists public.submissions (
   reviewed_by uuid references auth.users(id),
   review_note text
 );
-
+alter table public.submissions add column if not exists user_id uuid references auth.users(id) on delete set null;
+alter table public.submissions add column if not exists player_id uuid references public.players(id) on delete set null;
 alter table public.submissions alter column description set default '';
 alter table public.submissions drop constraint if exists submissions_description_check;
 alter table public.submissions add constraint submissions_description_check check (char_length(description) <= 1500);
 
+-- Cuentas opcionales de la comunidad (inicio de sesión para jugadores).
+create table if not exists public.profiles (
+  user_id uuid primary key references auth.users(id) on delete cascade,
+  username text not null,
+  email text,
+  role_label text,
+  role_color text,
+  linked_player_id uuid unique references public.players(id) on delete set null,
+  is_banned boolean not null default false,
+  banned_until timestamptz,
+  ban_reason text,
+  created_at timestamptz not null default now()
+);
+create unique index if not exists profiles_username_lower_idx on public.profiles (lower(username));
+
+-- Ajustes editables del sitio (reglas, créditos, textos…).
+create table if not exists public.site_settings (
+  key text primary key,
+  value text not null default '',
+  updated_at timestamptz not null default now(),
+  updated_by uuid
+);
+
+-- ───────────────────────── Permisos ─────────────────────────
+-- El OWNER (is_owner = true) tiene todos los permisos siempre.
+-- Los demás miembros del staff solo tienen los que estén en staff.permissions.
+-- Un miembro baneado (o con baneo vigente) pierde TODOS los permisos.
+
+create or replace function public.dav_owner_email()
+returns text language sql immutable as $$ select 'dmmcraftoficial@gmail.com'::text $$;
+
+create or replace function public.default_admin_perms()
+returns jsonb language sql immutable as $$
+  select jsonb_build_object(
+    'add_players', true,
+    'edit_player_name', true,
+    'edit_own_player_photo', true,
+    'edit_any_player_photo', false,
+    'manage_points', true,
+    'move_rank', false,
+    'ban_players', false,
+    'delete_players', false,
+    'edit_profiles', false,
+    'review_submissions', true,
+    'manage_completions', true,
+    'add_demons', false,
+    'edit_demons', false,
+    'delete_demons', false,
+    'manage_site', false
+  )
+$$;
+
 create or replace function public.is_staff()
 returns boolean language sql stable security definer set search_path = public as $$
-  select exists(select 1 from public.staff where user_id = auth.uid());
+  select exists(
+    select 1 from public.staff s
+    where s.user_id = auth.uid()
+      and (not s.is_banned or (s.banned_until is not null and s.banned_until <= now()))
+  );
 $$;
+
+create or replace function public.is_owner()
+returns boolean language sql stable security definer set search_path = public as $$
+  select exists(
+    select 1 from public.staff s
+    where s.user_id = auth.uid() and s.is_owner
+  );
+$$;
+
+create or replace function public.has_perm(k text)
+returns boolean language sql stable security definer set search_path = public as $$
+  select exists(
+    select 1 from public.staff s
+    where s.user_id = auth.uid()
+      and (not s.is_banned or (s.banned_until is not null and s.banned_until <= now()))
+      and (s.is_owner or coalesce((s.permissions ->> k)::boolean, false))
+  );
+$$;
+
+-- Los administradores que ya existían conservan un conjunto de permisos básico.
+update public.staff
+set permissions = public.default_admin_perms()
+where permissions = '{}'::jsonb and not is_owner;
+update public.staff set role_label = 'Moderador' where role = 'moderator' and role_label = 'Administrador';
+
+-- ───────────────────────── Owner + perfiles automáticos ─────────────────────────
+
+create or replace function public.unique_username(base text)
+returns text language plpgsql security definer set search_path = public as $$
+declare candidate text := left(coalesce(nullif(trim(base), ''), 'jugador'), 30);
+begin
+  if exists (select 1 from public.profiles where lower(username) = lower(candidate)) then
+    candidate := left(candidate, 25) || '-' || substr(md5(random()::text), 1, 4);
+  end if;
+  return candidate;
+end;
+$$;
+
+-- Crea (y vincula) el jugador de una cuenta. Devuelve null si el nombre ya existe en el ranking
+-- (así nadie se hace pasar por un jugador del top: el owner lo vincula a mano).
+create or replace function public.create_player_for_profile(p_uid uuid, p_country text, p_code text)
+returns uuid language plpgsql security definer set search_path = public as $$
+declare v_name text; v_linked uuid; v_id uuid;
+begin
+  select username, linked_player_id into v_name, v_linked from public.profiles where user_id = p_uid;
+  if v_name is null then raise exception 'La cuenta no existe'; end if;
+  if v_linked is not null then return v_linked; end if;
+  if exists (select 1 from public.players where lower(username) = lower(v_name)) then return null; end if;
+  perform set_config('dav.bypass', '1', true);
+  insert into public.players (username, country, country_code, created_by)
+  values (v_name, nullif(trim(p_country), ''), upper(nullif(trim(p_code), '')), p_uid)
+  returning id into v_id;
+  update public.profiles set linked_player_id = v_id where user_id = p_uid;
+  perform set_config('dav.bypass', '', true);
+  return v_id;
+end;
+$$;
+
+create or replace function public.claim_player(p_country text, p_code text)
+returns uuid language plpgsql security definer set search_path = public as $$
+declare v_id uuid;
+begin
+  if auth.uid() is null then raise exception 'Inicia sesión primero'; end if;
+  if coalesce(trim(p_code), '') = '' then raise exception 'Debes elegir un país'; end if;
+  if exists (select 1 from public.profiles where user_id = auth.uid() and is_banned
+             and (banned_until is null or banned_until > now())) then
+    raise exception 'Tu cuenta está baneada';
+  end if;
+  v_id := public.create_player_for_profile(auth.uid(), p_country, p_code);
+  if v_id is null then
+    raise exception 'Ese nombre ya existe en el ranking. Cámbialo o pide al owner que vincule tu cuenta.';
+  end if;
+  return v_id;
+end;
+$$;
+
+create or replace function public.handle_new_user()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  insert into public.profiles (user_id, username, email)
+  values (
+    new.id,
+    public.unique_username(coalesce(new.raw_user_meta_data ->> 'username', split_part(new.email, '@', 1))),
+    new.email
+  )
+  on conflict (user_id) do nothing;
+
+  if lower(new.email) = public.dav_owner_email() then
+    insert into public.staff (user_id, role, is_owner, email, role_label, role_color)
+    values (new.id, 'owner', true, new.email, 'Owner', '#ff3b3b')
+    on conflict (user_id) do update set is_owner = true, role = 'owner', is_banned = false, banned_until = null;
+  elsif coalesce(new.raw_user_meta_data ->> 'no_player', '') <> 'true'
+        and coalesce(new.raw_user_meta_data ->> 'country_code', '') <> '' then
+    perform public.create_player_for_profile(new.id, new.raw_user_meta_data ->> 'country', new.raw_user_meta_data ->> 'country_code');
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists dav_on_auth_user_created on auth.users;
+create trigger dav_on_auth_user_created after insert on auth.users
+for each row execute function public.handle_new_user();
+
+-- Rellena perfiles de las cuentas que ya existían y marca al owner.
+insert into public.profiles (user_id, username, email)
+select u.id, public.unique_username(coalesce(u.raw_user_meta_data ->> 'username', split_part(u.email, '@', 1))), u.email
+from auth.users u
+where not exists (select 1 from public.profiles p where p.user_id = u.id);
+
+update public.staff s set email = u.email from auth.users u where u.id = s.user_id and s.email is null;
+
+insert into public.staff (user_id, role, is_owner, email, role_label, role_color)
+select u.id, 'owner', true, u.email, 'Owner', '#ff3b3b'
+from auth.users u
+where lower(u.email) = public.dav_owner_email()
+on conflict (user_id) do update set is_owner = true, role = 'owner', is_banned = false, banned_until = null;
+
+-- ───────────────────────── Seguridad por filas ─────────────────────────
 
 alter table public.staff enable row level security;
 alter table public.players enable row level security;
 alter table public.demons enable row level security;
 alter table public.completions enable row level security;
 alter table public.submissions enable row level security;
+alter table public.profiles enable row level security;
+alter table public.site_settings enable row level security;
 
 drop policy if exists "Staff can read staff" on public.staff;
-create policy "Staff can read staff" on public.staff for select to authenticated using (public.is_staff());
+drop policy if exists "Read own staff row or owner reads all" on public.staff;
+create policy "Read own staff row or owner reads all" on public.staff for select to authenticated
+  using (user_id = auth.uid() or public.is_owner());
+drop policy if exists "Owner manages staff" on public.staff;
+create policy "Owner manages staff" on public.staff for all to authenticated
+  using (public.is_owner()) with check (public.is_owner());
+
 drop policy if exists "Public can read players" on public.players;
-create policy "Public can read players" on public.players for select to anon, authenticated using (not is_banned or public.is_staff());
+create policy "Public can read players" on public.players for select to anon, authenticated
+  using (not is_banned or (ban_until is not null and ban_until <= now()) or public.is_staff());
 drop policy if exists "Staff manage players" on public.players;
-create policy "Staff manage players" on public.players for all to authenticated using (public.is_staff()) with check (public.is_staff());
+create policy "Staff manage players" on public.players for all to authenticated
+  using (public.is_staff()) with check (public.is_staff());
+
 drop policy if exists "Public can read active demons" on public.demons;
-create policy "Public can read active demons" on public.demons for select to anon, authenticated using (is_active or public.is_staff());
+create policy "Public can read active demons" on public.demons for select to anon, authenticated
+  using (is_active or public.is_staff());
 drop policy if exists "Staff manage demons" on public.demons;
-create policy "Staff manage demons" on public.demons for all to authenticated using (public.is_staff()) with check (public.is_staff());
+create policy "Staff manage demons" on public.demons for all to authenticated
+  using (public.is_staff()) with check (public.is_staff());
+
 drop policy if exists "Public can read approved completions" on public.completions;
-create policy "Public can read approved completions" on public.completions for select to anon, authenticated using (status = 'approved' or public.is_staff());
+create policy "Public can read approved completions" on public.completions for select to anon, authenticated
+  using (status = 'approved' or public.is_staff());
 drop policy if exists "Staff manage completions" on public.completions;
-create policy "Staff manage completions" on public.completions for all to authenticated using (public.is_staff()) with check (public.is_staff());
+create policy "Staff manage completions" on public.completions for all to authenticated
+  using (public.has_perm('manage_completions') or public.has_perm('review_submissions') or public.has_perm('manage_points'))
+  with check (public.has_perm('manage_completions') or public.has_perm('review_submissions') or public.has_perm('manage_points'));
+
 drop policy if exists "Public can submit records" on public.submissions;
-create policy "Public can submit records" on public.submissions for insert to anon, authenticated with check (status = 'pending' and reviewed_at is null and reviewed_by is null);
+create policy "Public can submit records" on public.submissions for insert to anon, authenticated
+  with check (status = 'pending' and reviewed_at is null and reviewed_by is null);
 drop policy if exists "Staff read submissions" on public.submissions;
-create policy "Staff read submissions" on public.submissions for select to authenticated using (public.is_staff());
+create policy "Staff read submissions" on public.submissions for select to authenticated
+  using (public.has_perm('review_submissions'));
 drop policy if exists "Staff update submissions" on public.submissions;
-create policy "Staff update submissions" on public.submissions for update to authenticated using (public.is_staff()) with check (public.is_staff());
+create policy "Staff update submissions" on public.submissions for update to authenticated
+  using (public.has_perm('review_submissions')) with check (public.has_perm('review_submissions'));
+
+drop policy if exists "Read own profile or owner reads all" on public.profiles;
+create policy "Read own profile or owner reads all" on public.profiles for select to authenticated
+  using (user_id = auth.uid() or public.is_owner());
+drop policy if exists "Update own profile or owner updates all" on public.profiles;
+create policy "Update own profile or owner updates all" on public.profiles for update to authenticated
+  using (user_id = auth.uid() or public.is_owner()) with check (user_id = auth.uid() or public.is_owner());
+
+drop policy if exists "Public can read settings" on public.site_settings;
+create policy "Public can read settings" on public.site_settings for select to anon, authenticated using (true);
+drop policy if exists "Site editors write settings" on public.site_settings;
+create policy "Site editors write settings" on public.site_settings for all to authenticated
+  using (public.has_perm('manage_site')) with check (public.has_perm('manage_site'));
+
+-- ───────────────────────── Guardias (se aplican siempre, aunque se salten la interfaz) ─────────────────────────
+
+create or replace function public.players_guard()
+returns trigger language plpgsql set search_path = public as $$
+declare
+  uid uuid := auth.uid();
+  v_self boolean := false;
+begin
+  if uid is null or coalesce(current_setting('dav.bypass', true), '') = '1' then
+    if tg_op = 'DELETE' then return old; else return new; end if;
+  end if;
+
+  if tg_op = 'INSERT' then
+    if not (public.has_perm('add_players') or public.has_perm('review_submissions')) then
+      raise exception 'No tienes permiso para añadir jugadores';
+    end if;
+    new.created_by := uid;
+    if coalesce(new.manual_points, 0) <> 0 and not public.has_perm('manage_points') then
+      raise exception 'No tienes permiso para dar puntos';
+    end if;
+    if (new.name_color is not null or new.description is not null) and not public.has_perm('edit_profiles') then
+      raise exception 'No tienes permiso para editar color o descripción';
+    end if;
+    if new.is_banned and not public.has_perm('ban_players') then
+      raise exception 'No tienes permiso para banear jugadores';
+    end if;
+    return new;
+  elsif tg_op = 'DELETE' then
+    if not public.has_perm('delete_players') then
+      raise exception 'No tienes permiso para eliminar jugadores';
+    end if;
+    return old;
+  end if;
+
+  -- UPDATE
+  new.created_by := old.created_by;
+  v_self := exists (
+    select 1 from public.profiles p
+    where p.user_id = uid and p.linked_player_id = old.id
+      and not (p.is_banned and (p.banned_until is null or p.banned_until > now()))
+  );
+  if new.lock_avatar is distinct from old.lock_avatar and not public.has_perm('edit_profiles') then
+    raise exception 'No tienes permiso para bloquear la foto';
+  end if;
+  if (new.username is distinct from old.username or new.country is distinct from old.country
+      or new.country_code is distinct from old.country_code) and not public.has_perm('edit_player_name') then
+    raise exception 'No tienes permiso para editar el nombre o país de los jugadores';
+  end if;
+  if new.avatar_url is distinct from old.avatar_url then
+    if not (public.has_perm('edit_any_player_photo')
+            or (public.has_perm('edit_own_player_photo') and old.created_by = uid)
+            or (v_self and not old.lock_avatar)) then
+      raise exception 'No puedes cambiar la foto de este jugador';
+    end if;
+  end if;
+  if new.manual_points is distinct from old.manual_points and not public.has_perm('manage_points') then
+    raise exception 'No tienes permiso para dar o quitar puntos';
+  end if;
+  if (new.is_banned is distinct from old.is_banned or new.ban_until is distinct from old.ban_until
+      or new.ban_reason is distinct from old.ban_reason) and not public.has_perm('ban_players') then
+    raise exception 'No tienes permiso para banear jugadores';
+  end if;
+  if (new.name_color is distinct from old.name_color or new.description is distinct from old.description)
+     and not public.has_perm('edit_profiles') then
+    raise exception 'No tienes permiso para editar color o descripción';
+  end if;
+  return new;
+end;
+$$;
+drop trigger if exists players_guard_trg on public.players;
+create trigger players_guard_trg before insert or update or delete on public.players
+for each row execute function public.players_guard();
+
+create or replace function public.demons_guard()
+returns trigger language plpgsql set search_path = public as $$
+begin
+  if auth.uid() is null or coalesce(current_setting('dav.bypass', true), '') = '1' then
+    if tg_op = 'DELETE' then return old; else return new; end if;
+  end if;
+  if tg_op = 'INSERT' then
+    if not public.has_perm('add_demons') then raise exception 'No tienes permiso para añadir niveles'; end if;
+    new.created_by := auth.uid();
+    return new;
+  elsif tg_op = 'DELETE' then
+    if not public.has_perm('delete_demons') then raise exception 'No tienes permiso para eliminar niveles'; end if;
+    return old;
+  end if;
+  if not public.has_perm('edit_demons') then raise exception 'No tienes permiso para editar niveles'; end if;
+  new.created_by := old.created_by;
+  return new;
+end;
+$$;
+drop trigger if exists demons_guard_trg on public.demons;
+create trigger demons_guard_trg before insert or update or delete on public.demons
+for each row execute function public.demons_guard();
+
+create or replace function public.staff_guard()
+returns trigger language plpgsql set search_path = public as $$
+begin
+  if auth.uid() is null then
+    if tg_op = 'DELETE' then return old; else return new; end if;
+  end if;
+  if tg_op = 'INSERT' then
+    new.is_owner := false;
+    new.created_by := auth.uid();
+    return new;
+  end if;
+  if old.is_owner then
+    if tg_op = 'DELETE' then raise exception 'El owner no se puede eliminar'; end if;
+    if not new.is_owner then raise exception 'El owner no puede perder su rango'; end if;
+    if new.is_banned then raise exception 'El owner no se puede banear'; end if;
+  elsif new.is_owner then
+    raise exception 'Solo se puede crear un owner desde SQL';
+  end if;
+  if tg_op = 'DELETE' then return old; else return new; end if;
+end;
+$$;
+drop trigger if exists staff_guard_trg on public.staff;
+create trigger staff_guard_trg before insert or update or delete on public.staff
+for each row execute function public.staff_guard();
+
+create or replace function public.profiles_guard()
+returns trigger language plpgsql set search_path = public as $$
+begin
+  if auth.uid() is null or public.is_owner() or coalesce(current_setting('dav.bypass', true), '') = '1' then return new; end if;
+  if new.user_id is distinct from old.user_id or new.email is distinct from old.email
+     or new.role_label is distinct from old.role_label or new.role_color is distinct from old.role_color
+     or new.linked_player_id is distinct from old.linked_player_id or new.is_banned is distinct from old.is_banned
+     or new.banned_until is distinct from old.banned_until or new.ban_reason is distinct from old.ban_reason then
+    raise exception 'Solo puedes cambiar tu nombre de usuario';
+  end if;
+  if char_length(trim(new.username)) not between 2 and 30 then
+    raise exception 'El nombre debe tener entre 2 y 30 caracteres';
+  end if;
+  return new;
+end;
+$$;
+drop trigger if exists profiles_guard_trg on public.profiles;
+create trigger profiles_guard_trg before update on public.profiles
+for each row execute function public.profiles_guard();
+
+create or replace function public.submissions_owner()
+returns trigger language plpgsql security definer set search_path = public as $$
+declare prof public.profiles;
+begin
+  new.user_id := auth.uid();
+  new.player_id := null;
+  if auth.uid() is not null then
+    select * into prof from public.profiles where user_id = auth.uid();
+    if found then
+      if prof.is_banned and (prof.banned_until is null or prof.banned_until > now()) then
+        raise exception 'Tu cuenta está baneada';
+      end if;
+      new.player_id := prof.linked_player_id;
+    end if;
+  end if;
+  return new;
+end;
+$$;
+drop trigger if exists submissions_owner_trg on public.submissions;
+create trigger submissions_owner_trg before insert on public.submissions
+for each row execute function public.submissions_owner();
+
+drop policy if exists "Read own submissions" on public.submissions;
+create policy "Read own submissions" on public.submissions for select to authenticated using (user_id = auth.uid());
+
+drop policy if exists "Players update own player" on public.players;
+create policy "Players update own player" on public.players for update to authenticated
+  using (exists (select 1 from public.profiles p where p.user_id = auth.uid() and p.linked_player_id = players.id))
+  with check (exists (select 1 from public.profiles p where p.user_id = auth.uid() and p.linked_player_id = players.id));
+
+revoke execute on function public.claim_player(text, text) from public, anon;
+grant execute on function public.claim_player(text, text) to authenticated;
+revoke execute on function public.create_player_for_profile(uuid, text, text) from public, anon, authenticated;
+
+-- ───────────────────────── Ranking público ─────────────────────────
 
 drop view if exists public.player_rankings;
 create view public.player_rankings as
-select p.id,p.username,p.country,p.country_code,p.avatar_url,
+select p.id, p.username, p.country, p.country_code, p.avatar_url,
   (coalesce(p.manual_points,0) + coalesce(sum(d.points),0))::bigint as points,
-  count(c.id)::integer as completions
+  count(c.id)::integer as completions,
+  p.name_color, p.description,
+  pr.role_label, pr.role_color,
+  (pr.user_id is not null) as verified
 from public.players p
 left join public.completions c on c.player_id=p.id and c.status='approved' and c.progress=100
 left join public.demons d on d.id=c.demon_id and d.is_active=true
-where p.is_banned=false
-group by p.id,p.username,p.country,p.country_code,p.avatar_url,p.manual_points
+left join public.profiles pr on pr.linked_player_id = p.id and not (pr.is_banned and (pr.banned_until is null or pr.banned_until > now()))
+where (p.is_banned=false or (p.ban_until is not null and p.ban_until <= now()))
+group by p.id,p.username,p.country,p.country_code,p.avatar_url,p.manual_points,p.name_color,p.description,pr.role_label,pr.role_color,pr.user_id
 order by points desc,completions desc,p.username asc;
 
 grant select on public.player_rankings to anon, authenticated;
+
+-- ───────────────────────── Permisos de tabla ─────────────────────────
+
 grant select on public.players,public.demons,public.completions to anon,authenticated;
 grant insert,update,delete on public.players,public.demons,public.completions to authenticated;
-grant select on public.staff to authenticated;
+grant select,insert,update,delete on public.staff to authenticated;
+grant select,update on public.profiles to authenticated;
+grant select on public.site_settings to anon, authenticated;
+grant insert,update,delete on public.site_settings to authenticated;
 grant insert (player_name,country,demon_name,description,video_path,video_url) on public.submissions to anon,authenticated;
 grant select,update on public.submissions to authenticated;
+
+-- ───────────────────────── Almacenamiento ─────────────────────────
 
 insert into storage.buckets (id,name,public,file_size_limit,allowed_mime_types)
 values ('dav-media','dav-media',false,52428800,array['video/mp4','video/webm','video/quicktime'])
@@ -125,12 +550,15 @@ on conflict (id) do update set public=true,file_size_limit=10485760,allowed_mime
 drop policy if exists "Anyone can upload DAV evidence" on storage.objects;
 create policy "Anyone can upload DAV evidence" on storage.objects for insert to anon,authenticated with check (bucket_id='dav-media');
 drop policy if exists "Staff can read DAV media" on storage.objects;
-create policy "Staff can read DAV media" on storage.objects for select to authenticated using (bucket_id='dav-media' and public.is_staff());
+create policy "Staff can read DAV media" on storage.objects for select to authenticated using (bucket_id='dav-media' and public.has_perm('review_submissions'));
 drop policy if exists "Staff can manage DAV media" on storage.objects;
-create policy "Staff can manage DAV media" on storage.objects for all to authenticated using (bucket_id='dav-media' and public.is_staff()) with check (bucket_id='dav-media' and public.is_staff());
+create policy "Staff can manage DAV media" on storage.objects for all to authenticated using (bucket_id='dav-media' and public.has_perm('review_submissions')) with check (bucket_id='dav-media' and public.has_perm('review_submissions'));
 
 drop policy if exists "Staff upload DAV images" on storage.objects;
 create policy "Staff upload DAV images" on storage.objects for insert to authenticated with check (bucket_id='dav-images' and public.is_staff());
+drop policy if exists "Players upload own avatar" on storage.objects;
+create policy "Players upload own avatar" on storage.objects for insert to authenticated
+  with check (bucket_id='dav-images' and (storage.foldername(name))[1]='avatars' and (storage.foldername(name))[2]=auth.uid()::text);
 drop policy if exists "Staff manage DAV images" on storage.objects;
 create policy "Staff manage DAV images" on storage.objects for all to authenticated using (bucket_id='dav-images' and public.is_staff()) with check (bucket_id='dav-images' and public.is_staff());
 
@@ -138,13 +566,20 @@ create index if not exists completions_player_status_idx on public.completions(p
 create index if not exists completions_demon_status_idx on public.completions(demon_id,status);
 create index if not exists submissions_status_date_idx on public.submissions(status,submitted_at desc);
 
+-- ───────────────────────── Funciones de ranking ─────────────────────────
+
+drop function if exists public.demon_insert(text, text, integer, integer, text, boolean);
+
 create or replace function public.demon_insert(
   p_name text,
   p_creator text,
   p_position integer,
   p_points integer,
   p_image_url text,
-  p_active boolean default true
+  p_active boolean default true,
+  p_description text default null,
+  p_name_color text default null,
+  p_creator_color text default null
 ) returns uuid
 language plpgsql security definer set search_path = public as $$
 declare
@@ -152,14 +587,17 @@ declare
   target integer;
   new_id uuid;
 begin
-  if not public.is_staff() then raise exception 'No autorizado'; end if;
+  if not public.has_perm('add_demons') then raise exception 'No tienes permiso para añadir niveles'; end if;
+  perform set_config('dav.bypass', '1', true);
   set constraints public.demons_position_key deferred;
   select coalesce(max(position), 0) into last_position from public.demons;
   target := least(greatest(coalesce(p_position, last_position + 1), 1), last_position + 1);
   update public.demons set position = position + 1 where position >= target;
-  insert into public.demons (name, creator, position, points, image_url, is_active)
-  values (trim(p_name), nullif(trim(p_creator), ''), target, greatest(p_points, 0), p_image_url, coalesce(p_active, true))
+  insert into public.demons (name, creator, position, points, image_url, is_active, description, name_color, creator_color, created_by)
+  values (trim(p_name), nullif(trim(p_creator), ''), target, greatest(p_points, 0), p_image_url, coalesce(p_active, true),
+          nullif(trim(p_description), ''), nullif(trim(p_name_color), ''), nullif(trim(p_creator_color), ''), auth.uid())
   returning id into new_id;
+  perform set_config('dav.bypass', '', true);
   return new_id;
 end;
 $$;
@@ -172,7 +610,8 @@ declare
   current_position integer;
   target integer;
 begin
-  if not public.is_staff() then raise exception 'No autorizado'; end if;
+  if not public.has_perm('edit_demons') then raise exception 'No tienes permiso para mover niveles'; end if;
+  perform set_config('dav.bypass', '1', true);
   set constraints public.demons_position_key deferred;
   select position into current_position from public.demons where id = p_id;
   if current_position is null then raise exception 'El nivel no existe'; end if;
@@ -184,6 +623,7 @@ begin
     update public.demons set position = position - 1 where position > current_position and position <= target;
   end if;
   update public.demons set position = target where id = p_id;
+  perform set_config('dav.bypass', '', true);
 end;
 $$;
 
@@ -193,12 +633,14 @@ language plpgsql security definer set search_path = public as $$
 declare
   removed_position integer;
 begin
-  if not public.is_staff() then raise exception 'No autorizado'; end if;
+  if not public.has_perm('delete_demons') then raise exception 'No tienes permiso para eliminar niveles'; end if;
+  perform set_config('dav.bypass', '1', true);
   set constraints public.demons_position_key deferred;
   select position into removed_position from public.demons where id = p_id;
   if removed_position is null then return; end if;
   delete from public.demons where id = p_id;
   update public.demons set position = position - 1 where position > removed_position;
+  perform set_config('dav.bypass', '', true);
 end;
 $$;
 
@@ -213,7 +655,9 @@ declare
   below_points bigint;
   target_points bigint;
 begin
-  if not public.is_staff() then raise exception 'No autorizado'; end if;
+  if not (public.has_perm('move_rank') or public.has_perm('manage_points')) then
+    raise exception 'No tienes permiso para mover jugadores en el ranking';
+  end if;
   select coalesce(sum(d.points), 0) into base_points
   from public.completions c
   join public.demons d on d.id = c.demon_id and d.is_active = true
@@ -237,15 +681,17 @@ begin
       target_points := least(below_points + 1, above_points);
     end if;
   end if;
+  perform set_config('dav.bypass', '1', true);
   update public.players set manual_points = (target_points - base_points)::integer where id = p_id;
+  perform set_config('dav.bypass', '', true);
 end;
 $$;
 
-revoke execute on function public.demon_insert(text, text, integer, integer, text, boolean) from public, anon;
+revoke execute on function public.demon_insert(text, text, integer, integer, text, boolean, text, text, text) from public, anon;
 revoke execute on function public.demon_move(uuid, integer) from public, anon;
 revoke execute on function public.demon_delete(uuid) from public, anon;
 revoke execute on function public.player_set_rank(uuid, integer) from public, anon;
-grant execute on function public.demon_insert(text, text, integer, integer, text, boolean) to authenticated;
+grant execute on function public.demon_insert(text, text, integer, integer, text, boolean, text, text, text) to authenticated;
 grant execute on function public.demon_move(uuid, integer) to authenticated;
 grant execute on function public.demon_delete(uuid) to authenticated;
 grant execute on function public.player_set_rank(uuid, integer) to authenticated;

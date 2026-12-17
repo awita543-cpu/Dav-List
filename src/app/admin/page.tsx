@@ -4,21 +4,25 @@ import Link from "next/link";
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { errorMessage } from "@/lib/format";
+import { banActive, banText, safeColor, type PermKey, type StaffMe } from "@/lib/perms";
 import { supabase } from "@/lib/supabase";
+import { AccountsTab } from "./Accounts";
 import { AddTab } from "./AddTab";
 import { DemonsTab } from "./Demons";
 import { Inbox } from "./Inbox";
 import { PlayersTab } from "./Players";
+import { SiteTab } from "./Site";
+import { TeamTab } from "./Team";
 import type { Completion, Ctx, Demon, Player, Ranked, Submission, VideoLinks } from "./types";
 
-type Tab = "inbox" | "players" | "demons" | "add";
+type Tab = "inbox" | "players" | "demons" | "add" | "team" | "accounts" | "site";
 
 type Flash = { kind: "ok" | "error"; text: string };
 
 export default function Admin() {
   const db = supabase;
   const [session, setSession] = useState<Session | null>(null);
-  const [authorized, setAuthorized] = useState(false);
+  const [me, setMe] = useState<StaffMe | null>(null);
   const [checking, setChecking] = useState(true);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -48,9 +52,9 @@ export default function Admin() {
       db.from("submissions").select("*").order("submitted_at", { ascending: false }),
       db
         .from("players")
-        .select("id,username,country,country_code,manual_points,avatar_url,is_banned")
+        .select("id,username,country,country_code,manual_points,avatar_url,is_banned,ban_until,ban_reason,created_by,name_color,description,lock_avatar")
         .order("username"),
-      db.from("demons").select("id,name,position,creator,points,image_url,is_active").order("position"),
+      db.from("demons").select("id,name,position,creator,points,image_url,is_active,name_color,creator_color,description").order("position"),
       db.from("completions").select("player_id,demon_id").eq("status", "approved"),
       db
         .from("player_rankings")
@@ -106,15 +110,19 @@ export default function Admin() {
   useEffect(() => {
     async function verify() {
       if (!db || !session) {
-        setAuthorized(false);
+        setMe(null);
         setChecking(false);
         return;
       }
-      const { data, error } = await db.from("staff").select("user_id").eq("user_id", session.user.id).maybeSingle();
-      const allowed = !error && !!data;
-      setAuthorized(allowed);
+      const { data, error } = await db
+        .from("staff")
+        .select("user_id,is_owner,email,display_name,role_label,role_color,permissions,is_banned,banned_until,ban_reason")
+        .eq("user_id", session.user.id)
+        .maybeSingle();
+      const row = !error && data ? ({ ...data, permissions: data.permissions ?? {} } as StaffMe) : null;
+      setMe(row);
       setChecking(false);
-      if (allowed) await load();
+      if (row && (row.is_owner || !banActive(row))) await load();
     }
     verify();
   }, [db, session, load]);
@@ -143,16 +151,25 @@ export default function Admin() {
     if (error) setLoginError(error.message);
   }
 
-  const ctx: Ctx | null =
-    db && session ? { db, userId: session.user.id, busy, run, fail } : null;
+  const blocked = !!me && !me.is_owner && banActive(me);
+  const can = useCallback(
+    (key: PermKey) => !!me && !blocked && (me.is_owner || me.permissions[key] === true),
+    [me, blocked],
+  );
+  const ctx: Ctx | null = db && session && me && !blocked ? { db, userId: session.user.id, me, can, busy, run, fail } : null;
   const pending = submissions.filter((item) => item.status === "pending").length;
 
-  const tabs: { id: Tab; label: string }[] = [
-    { id: "inbox", label: `Bandeja${pending ? ` (${pending})` : ""}` },
-    { id: "players", label: "Jugadores" },
-    { id: "demons", label: "Demons" },
-    { id: "add", label: "Añadir" },
+  const allTabs: { id: Tab; label: string; show: boolean }[] = [
+    { id: "inbox", label: `Bandeja${pending ? ` (${pending})` : ""}`, show: can("review_submissions") },
+    { id: "players", label: "Jugadores", show: true },
+    { id: "demons", label: "Demons", show: true },
+    { id: "add", label: "Añadir", show: can("add_players") || can("add_demons") },
+    { id: "team", label: "Equipo", show: !!me?.is_owner },
+    { id: "accounts", label: "Cuentas", show: !!me?.is_owner },
+    { id: "site", label: "Sitio", show: can("manage_site") },
   ];
+  const tabs = allTabs.filter((item) => item.show);
+  const activeTab = tabs.some((item) => item.id === tab) ? tab : (tabs[0]?.id ?? "players");
 
   return (
     <main className="shell">
@@ -171,7 +188,7 @@ export default function Admin() {
         <h1>
           ADMIN<span style={{ color: "var(--accent)" }}>ISTRACIÓN.</span>
         </h1>
-        <p>Revisa récords y administra jugadores, niveles, fotos, países y puntos desde un solo lugar.</p>
+        <p>Revisa récords y administra jugadores, niveles, fotos, países y puntos desde un solo lugar. Lo que puedes hacer depende de los permisos de tu cuenta.</p>
       </section>
 
       {!db ? (
@@ -194,7 +211,18 @@ export default function Admin() {
         </div>
       ) : checking ? (
         <div className="notice">Verificando permisos…</div>
-      ) : !authorized || !ctx ? (
+      ) : blocked && me ? (
+        <div className="ban-screen">
+          <h3>⛔ Has sido baneado por el owner</h3>
+          <p>
+            Tu acceso como <strong>{me.role_label}</strong> está suspendido {banText(me)}.
+          </p>
+          <p className="muted">No tienes ningún permiso mientras dure el baneo.</p>
+          <button className="secondary" onClick={() => db.auth.signOut()}>
+            Cerrar sesión
+          </button>
+        </div>
+      ) : !me || !ctx ? (
         <div className="error">
           Esta cuenta no está autorizada como administradora.{" "}
           <button className="secondary" onClick={() => db.auth.signOut()}>
@@ -203,14 +231,17 @@ export default function Admin() {
         </div>
       ) : (
         <>
-          <div className="notice">Sesión autorizada: {session.user.email}</div>
+          <div className="notice">
+            Sesión: {session?.user.email} ·{" "}
+            <strong style={{ color: safeColor(me.role_color) }}>{me.is_owner ? "👑 " : ""}{me.role_label}</strong>
+          </div>
           <div className="tabs" role="tablist">
             {tabs.map((item) => (
               <button
                 key={item.id}
                 role="tab"
-                aria-selected={tab === item.id}
-                className={`tab${tab === item.id ? " on" : ""}`}
+                aria-selected={activeTab === item.id}
+                className={`tab${activeTab === item.id ? " on" : ""}`}
                 onClick={() => setTab(item.id)}
               >
                 {item.label}
@@ -218,12 +249,15 @@ export default function Admin() {
             ))}
           </div>
 
-          {tab === "inbox" && (
+          {activeTab === "inbox" && (
             <Inbox ctx={ctx} submissions={submissions} players={players} demons={demons} videoLinks={videoLinks} />
           )}
-          {tab === "players" && <PlayersTab ctx={ctx} players={players} rankings={rankings} />}
-          {tab === "demons" && <DemonsTab ctx={ctx} demons={demons} players={players} completions={completions} />}
-          {tab === "add" && <AddTab ctx={ctx} />}
+          {activeTab === "players" && <PlayersTab ctx={ctx} players={players} rankings={rankings} />}
+          {activeTab === "demons" && <DemonsTab ctx={ctx} demons={demons} players={players} completions={completions} />}
+          {activeTab === "add" && <AddTab ctx={ctx} />}
+          {activeTab === "team" && <TeamTab ctx={ctx} session={session} />}
+          {activeTab === "accounts" && <AccountsTab ctx={ctx} players={players} />}
+          {activeTab === "site" && <SiteTab ctx={ctx} />}
 
           <div className="top-gap">
             <button className="secondary" onClick={() => db.auth.signOut()}>

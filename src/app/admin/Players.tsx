@@ -1,11 +1,14 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { BanForm } from "@/components/BanForm";
+import { ColorField } from "@/components/ColorField";
 import { CountrySelect } from "@/components/CountrySelect";
 import { CountryLabel } from "@/components/Flag";
 import { ImagePicker } from "@/components/ImagePicker";
 import { countryByCode, countryByName } from "@/lib/countries";
 import { uploadImage } from "@/lib/images";
+import { banActive, banText, safeColor } from "@/lib/perms";
 import type { Ctx, Player, Ranked } from "./types";
 
 type PlayersTabProps = { ctx: Ctx; players: Player[]; rankings: Ranked[] };
@@ -71,15 +74,26 @@ function PlayerCard({ ctx, player, rank, points }: PlayerCardProps) {
   const [rankInput, setRankInput] = useState(rank ? String(rank) : "");
   const [amount, setAmount] = useState("");
   const [totalInput, setTotalInput] = useState(points !== null ? String(points) : "");
+  const [color, setColor] = useState(player.name_color ?? "");
+  const [description, setDescription] = useState(player.description ?? "");
+  const [lockAvatar, setLockAvatar] = useState(player.lock_avatar);
   const baseline = points !== null ? points - player.manual_points : 0;
   const busy = ctx.busy === player.id;
+  const banned = banActive(player);
+  const canName = ctx.can("edit_player_name");
+  const canPhoto = ctx.can("edit_any_player_photo") || (ctx.can("edit_own_player_photo") && player.created_by === ctx.userId);
+  const canProfile = ctx.can("edit_profiles");
+  const canPoints = ctx.can("manage_points");
 
   useEffect(() => {
+    setColor(player.name_color ?? "");
+    setDescription(player.description ?? "");
+    setLockAvatar(player.lock_avatar);
     setName(player.username);
     setCode(initialCode);
     setRankInput(rank ? String(rank) : "");
     setTotalInput(points !== null ? String(points) : "");
-  }, [player.username, initialCode, rank, points]);
+  }, [player.username, initialCode, rank, points, player.name_color, player.description, player.lock_avatar]);
 
   const updatePlayer = (values: Record<string, unknown>, text: string) =>
     ctx.run(player.id, async () => {
@@ -90,19 +104,23 @@ function PlayerCard({ ctx, player, rank, points }: PlayerCardProps) {
 
   const save = () => {
     const nickname = name.trim();
-    if (!nickname) return ctx.fail("El nickname no puede quedar vacío.");
+    if (canName && !nickname) return ctx.fail("El nickname no puede quedar vacío.");
     return ctx.run(player.id, async () => {
-      const avatar = file ? await uploadImage(file, "avatars") : player.avatar_url;
-      const country = countryByCode(code);
-      const { error } = await ctx.db
-        .from("players")
-        .update({
-          username: nickname,
-          country: country?.name ?? null,
-          country_code: country?.code ?? null,
-          avatar_url: avatar,
-        })
-        .eq("id", player.id);
+      const values: Record<string, unknown> = {};
+      if (canName) {
+        const country = countryByCode(code);
+        values.username = nickname;
+        values.country = country?.name ?? null;
+        values.country_code = country?.code ?? null;
+      }
+      if (canPhoto && file) values.avatar_url = await uploadImage(file, "avatars");
+      if (canProfile) {
+        values.name_color = safeColor(color) ?? null;
+        values.description = description.trim() || null;
+        values.lock_avatar = lockAvatar;
+      }
+      if (!Object.keys(values).length) throw new Error("No tienes permiso para modificar este jugador.");
+      const { error } = await ctx.db.from("players").update(values).eq("id", player.id);
       if (error) throw error;
       setFile(null);
       return "Jugador actualizado.";
@@ -135,13 +153,16 @@ function PlayerCard({ ctx, player, rank, points }: PlayerCardProps) {
     });
   };
 
-  const toggleBan = () => {
-    if (!player.is_banned && !window.confirm(`¿Banear a ${player.username}? Dejará de aparecer en el ranking público.`)) return;
+  const applyBan = (reason: string, until: string | null) => {
+    if (!window.confirm(`¿Banear a ${player.username}${until ? ` hasta ${new Date(until).toLocaleString("es-CO")}` : " de forma permanente"}? Dejará de aparecer en el ranking público.`)) return;
     return updatePlayer(
-      { is_banned: !player.is_banned },
-      player.is_banned ? `${player.username} fue desbaneado.` : `${player.username} fue baneado.`,
+      { is_banned: true, ban_until: until, ban_reason: reason || null },
+      `${player.username} fue baneado${until ? " temporalmente" : " permanentemente"}.`,
     );
   };
+
+  const liftBan = () =>
+    updatePlayer({ is_banned: false, ban_until: null, ban_reason: null }, `${player.username} fue desbaneado.`);
 
   const resetPoints = () => {
     if (!window.confirm(`¿Quitar TODOS los puntos de ${player.username}? Se borran sus completaciones y sus puntos manuales.`)) return;
@@ -164,7 +185,7 @@ function PlayerCard({ ctx, player, rank, points }: PlayerCardProps) {
   };
 
   return (
-    <article className={`manage-card${player.is_banned ? " banned" : ""}`}>
+    <article className={`manage-card${banned ? " banned" : ""}`}>
       <button type="button" className="manage-head" onClick={() => setOpen(!open)}>
         <span className="rank">{rank ? `#${rank}` : "—"}</span>
         {player.avatar_url ? (
@@ -173,77 +194,119 @@ function PlayerCard({ ctx, player, rank, points }: PlayerCardProps) {
           <span className="avatar-placeholder">{player.username.slice(0, 1).toUpperCase()}</span>
         )}
         <span className="manage-title">
-          <strong>{player.username}</strong>
+          <strong style={{ color: safeColor(player.name_color) }}>{player.username}</strong>
           <small className="muted">
             <CountryLabel code={initialCode} name={player.country} />
           </small>
         </span>
         <span className="manage-side">
-          {player.is_banned ? <span className="badge danger">BANEADO</span> : <span className="points">{points ?? 0} pts</span>}
+          {banned ? <span className="badge danger">BANEADO</span> : <span className="points">{points ?? 0} pts</span>}
           <span className="chevron">{open ? "▲" : "▼"}</span>
         </span>
       </button>
 
       {open && (
         <div className="manage-body">
-          <div className="admin-grid">
-            <div className="field">
-              <label>NICKNAME</label>
-              <input value={name} onChange={(event) => setName(event.target.value)} maxLength={40} />
+          {banned && <div className="ban-note">Baneado {banText(player)}</div>}
+          {canName && (
+            <div className="admin-grid">
+              <div className="field">
+                <label>NICKNAME</label>
+                <input value={name} onChange={(event) => setName(event.target.value)} maxLength={40} />
+              </div>
+              <CountrySelect value={code} onChange={setCode} />
             </div>
-            <CountrySelect value={code} onChange={setCode} />
-          </div>
-          {!initialCode && player.country && <small className="muted">País escrito originalmente: {player.country}</small>}
-          <ImagePicker label="FOTO DE PERFIL" file={file} currentUrl={player.avatar_url} onChange={setFile} />
-          <div className="action-row">
-            <button className="primary" disabled={busy} onClick={save}>
-              {busy ? "Guardando…" : "Guardar cambios"}
-            </button>
-            {player.avatar_url && (
-              <button className="secondary" disabled={busy} onClick={() => updatePlayer({ avatar_url: null }, "Foto eliminada.")}>
-                Quitar foto actual
-              </button>
-            )}
-          </div>
-
-          {!player.is_banned && (
+          )}
+          {canName && !initialCode && player.country && <small className="muted">País escrito originalmente: {player.country}</small>}
+          {canPhoto ? (
+            <ImagePicker label="FOTO DE PERFIL" file={file} currentUrl={player.avatar_url} onChange={setFile} />
+          ) : (
+            <p className="muted help">🔒 La foto de este jugador solo la puede cambiar quien lo añadió o el owner.</p>
+          )}
+          {canProfile && (
             <>
-              <h4>Ranking y puntos</h4>
-              <div className="inline-form">
-                <input type="number" min="1" placeholder="Puesto" value={rankInput} onChange={(event) => setRankInput(event.target.value)} />
-                <button className="secondary" disabled={busy} onClick={moveRank}>
-                  Mover al puesto
-                </button>
-              </div>
-              <div className="inline-form">
-                <input type="number" min="0" placeholder="Puntos totales" value={totalInput} onChange={(event) => setTotalInput(event.target.value)} />
-                <button className="secondary" disabled={busy} onClick={setTotal}>
-                  Fijar puntos totales
-                </button>
-              </div>
-              <div className="inline-form">
-                <input type="number" min="1" placeholder="Cantidad" value={amount} onChange={(event) => setAmount(event.target.value)} />
-                <button className="secondary" disabled={busy} onClick={() => shift(1)}>
-                  Sumar
-                </button>
-                <button className="secondary" disabled={busy} onClick={() => shift(-1)}>
-                  Restar
-                </button>
+              <label className="check">
+                <input type="checkbox" checked={lockAvatar} onChange={(event) => setLockAvatar(event.target.checked)} />
+                🔒 Bloquear la foto: el jugador (si tiene cuenta) no podrá cambiarla
+              </label>
+              <ColorField label="COLOR DEL NOMBRE" value={color} onChange={setColor} />
+              <div className="field">
+                <label>DESCRIPCIÓN (se ve en “Ver más”)</label>
+                <textarea rows={3} maxLength={600} value={description} onChange={(event) => setDescription(event.target.value)} placeholder="Ej.: Pasó 12 niveles extreme en 2026…" />
               </div>
             </>
           )}
+          {(canName || canPhoto || canProfile) && (
+            <div className="action-row">
+              <button className="primary" disabled={busy} onClick={save}>
+                {busy ? "Guardando…" : "Guardar cambios"}
+              </button>
+              {canPhoto && player.avatar_url && (
+                <button className="secondary" disabled={busy} onClick={() => updatePlayer({ avatar_url: null }, "Foto eliminada.")}>
+                  Quitar foto actual
+                </button>
+              )}
+            </div>
+          )}
 
-          <h4>Zona de control</h4>
+          {!banned && (ctx.can("move_rank") || canPoints) && (
+            <>
+              <h4>Ranking y puntos</h4>
+              {(ctx.can("move_rank") || canPoints) && (
+                <div className="inline-form">
+                  <input type="number" min="1" placeholder="Puesto" value={rankInput} onChange={(event) => setRankInput(event.target.value)} />
+                  <button className="secondary" disabled={busy} onClick={moveRank}>
+                    Mover al puesto
+                  </button>
+                </div>
+              )}
+              {canPoints && (
+                <>
+                  <div className="inline-form">
+                    <input type="number" min="0" placeholder="Puntos totales" value={totalInput} onChange={(event) => setTotalInput(event.target.value)} />
+                    <button className="secondary" disabled={busy} onClick={setTotal}>
+                      Fijar puntos totales
+                    </button>
+                  </div>
+                  <div className="inline-form">
+                    <input type="number" min="1" placeholder="Cantidad" value={amount} onChange={(event) => setAmount(event.target.value)} />
+                    <button className="secondary" disabled={busy} onClick={() => shift(1)}>
+                      Sumar
+                    </button>
+                    <button className="secondary" disabled={busy} onClick={() => shift(-1)}>
+                      Restar
+                    </button>
+                  </div>
+                </>
+              )}
+            </>
+          )}
+
+          {(ctx.can("ban_players") || canPoints || ctx.can("delete_players")) && <h4>Zona de control</h4>}
+          {ctx.can("ban_players") && (
+            <>
+              {banned ? (
+                <div className="action-row">
+                  <button className="secondary" disabled={busy} onClick={liftBan}>
+                    Quitar baneo
+                  </button>
+                </div>
+              ) : (
+                <BanForm busy={busy} label="Banear jugador" onSubmit={applyBan} />
+              )}
+            </>
+          )}
           <div className="action-row">
-            <button className="secondary" disabled={busy} onClick={toggleBan}>
-              {player.is_banned ? "Quitar baneo" : "Banear"}
-            </button>
-            <button className="secondary" disabled={busy} onClick={resetPoints}>
-              Quitar todos los puntos
-            </button>
-            <button className="danger-btn" disabled={busy} onClick={removePlayer}>
-              Eliminar jugador
-            </button>
+            {canPoints && (
+              <button className="secondary" disabled={busy} onClick={resetPoints}>
+                Quitar todos los puntos
+              </button>
+            )}
+            {ctx.can("delete_players") && (
+              <button className="danger-btn" disabled={busy} onClick={removePlayer}>
+                Eliminar jugador
+              </button>
+            )}
           </div>
         </div>
       )}

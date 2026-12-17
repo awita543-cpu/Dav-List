@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { countryByName } from "@/lib/countries";
+import { banActive } from "@/lib/perms";
 import type { Ctx, Demon, Player, Submission, VideoLinks } from "./types";
 
 type InboxProps = {
@@ -20,9 +21,9 @@ export function Inbox({ ctx, submissions, players, demons, videoLinks }: InboxPr
   const approve = (item: Submission) =>
     ctx.run(item.id, async () => {
       const wanted = item.player_name.trim().toLowerCase();
-      let playerId = players.find((player) => player.username.toLowerCase() === wanted)?.id;
+      let playerId = (item.player_id && players.find((player) => player.id === item.player_id)?.id) || players.find((player) => player.username.toLowerCase() === wanted)?.id;
       const existing = players.find((player) => player.id === playerId);
-      if (existing?.is_banned) throw new Error("Este jugador está baneado. Quítale el baneo o rechaza el envío.");
+      if (existing && banActive(existing)) throw new Error("Este jugador está baneado. Quítale el baneo o rechaza el envío.");
       if (!playerId) {
         const country = countryByName(item.country);
         const { data, error } = await ctx.db
@@ -90,7 +91,7 @@ export function Inbox({ ctx, submissions, players, demons, videoLinks }: InboxPr
           <article className="submission-card" key={item.id}>
             <div className="submission-top">
               <div>
-                <span className="pill">{item.status.toUpperCase()}</span>
+                <span className="pill">{item.status.toUpperCase()}</span>{item.user_id && <span className="role-tag">✔ Cuenta{item.player_id ? " vinculada" : ""}</span>}
                 <h3>
                   {item.player_name} <span className="muted">→</span> {item.demon_name}
                 </h3>

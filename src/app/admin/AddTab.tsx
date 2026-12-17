@@ -1,17 +1,19 @@
 "use client";
 
 import { FormEvent, useState } from "react";
+import { ColorField } from "@/components/ColorField";
 import { CountrySelect } from "@/components/CountrySelect";
 import { ImagePicker } from "@/components/ImagePicker";
 import { countryByCode } from "@/lib/countries";
 import { uploadImage } from "@/lib/images";
+import { safeColor } from "@/lib/perms";
 import type { Ctx } from "./types";
 
 export function AddTab({ ctx }: { ctx: Ctx }) {
   return (
     <div className="admin-grid top-gap">
-      <AddPlayerForm ctx={ctx} />
-      <AddDemonForm ctx={ctx} />
+      {ctx.can("add_players") && <AddPlayerForm ctx={ctx} />}
+      {ctx.can("add_demons") && <AddDemonForm ctx={ctx} />}
     </div>
   );
 }
@@ -22,7 +24,12 @@ function AddPlayerForm({ ctx }: { ctx: Ctx }) {
   const [file, setFile] = useState<File | null>(null);
   const [rank, setRank] = useState("");
   const [initialPoints, setInitialPoints] = useState("");
+  const [color, setColor] = useState("");
+  const [description, setDescription] = useState("");
   const busy = ctx.busy === "add-player";
+  const canPoints = ctx.can("manage_points");
+  const canRank = ctx.can("move_rank") || canPoints;
+  const canProfile = ctx.can("edit_profiles");
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -38,12 +45,13 @@ function AddPlayerForm({ ctx }: { ctx: Ctx }) {
           country: country?.name ?? null,
           country_code: country?.code ?? null,
           avatar_url: avatar,
-          manual_points: rank ? 0 : Math.max(0, Math.floor(Number(initialPoints) || 0)),
+          manual_points: rank || !canPoints ? 0 : Math.max(0, Math.floor(Number(initialPoints) || 0)),
+          ...(canProfile ? { name_color: safeColor(color) ?? null, description: description.trim() || null } : {}),
         })
         .select("id")
         .single();
       if (error) throw error;
-      if (rank) {
+      if (rank && canRank) {
         const placed = await ctx.db.rpc("player_set_rank", { p_id: data.id, p_rank: Math.max(1, Math.floor(Number(rank))) });
         if (placed.error) throw placed.error;
       }
@@ -52,6 +60,8 @@ function AddPlayerForm({ ctx }: { ctx: Ctx }) {
       setFile(null);
       setRank("");
       setInitialPoints("");
+      setColor("");
+      setDescription("");
       return rank ? `Jugador añadido en el puesto #${rank}.` : "Jugador añadido.";
     });
   };
@@ -66,11 +76,22 @@ function AddPlayerForm({ ctx }: { ctx: Ctx }) {
         </div>
         <CountrySelect value={code} onChange={setCode} />
         <ImagePicker label="FOTO DE PERFIL (OPCIONAL)" file={file} onChange={setFile} />
-        <div className="field">
-          <label>PUESTO EN EL RANKING (OPCIONAL)</label>
-          <input type="number" min="1" value={rank} onChange={(event) => setRank(event.target.value)} placeholder="1 = Top 1, el anterior baja al 2" />
-        </div>
-        {!rank && (
+        {canRank && (
+          <div className="field">
+            <label>PUESTO EN EL RANKING (OPCIONAL)</label>
+            <input type="number" min="1" value={rank} onChange={(event) => setRank(event.target.value)} placeholder="1 = Top 1, el anterior baja al 2" />
+          </div>
+        )}
+        {canProfile && (
+          <>
+            <ColorField label="COLOR DEL NOMBRE (OPCIONAL)" value={color} onChange={setColor} />
+            <div className="field">
+              <label>DESCRIPCIÓN (OPCIONAL)</label>
+              <textarea rows={3} maxLength={600} value={description} onChange={(event) => setDescription(event.target.value)} />
+            </div>
+          </>
+        )}
+        {canPoints && !rank && (
           <div className="field">
             <label>PUNTOS INICIALES (OPCIONAL)</label>
             <input type="number" min="0" value={initialPoints} onChange={(event) => setInitialPoints(event.target.value)} />
@@ -91,6 +112,9 @@ function AddDemonForm({ ctx }: { ctx: Ctx }) {
   const [points, setPoints] = useState("1000");
   const [file, setFile] = useState<File | null>(null);
   const [active, setActive] = useState(true);
+  const [nameColor, setNameColor] = useState("");
+  const [creatorColor, setCreatorColor] = useState("");
+  const [description, setDescription] = useState("");
   const busy = ctx.busy === "add-demon";
 
   const submit = (event: FormEvent) => {
@@ -106,12 +130,18 @@ function AddDemonForm({ ctx }: { ctx: Ctx }) {
         p_points: Math.max(0, Math.floor(Number(points) || 0)),
         p_image_url: image,
         p_active: active,
+        p_description: description.trim() || null,
+        p_name_color: safeColor(nameColor) ?? null,
+        p_creator_color: safeColor(creatorColor) ?? null,
       });
       if (error) throw error;
       setName("");
       setCreator("");
       setPosition("");
       setFile(null);
+      setNameColor("");
+      setCreatorColor("");
+      setDescription("");
       return position ? `Nivel añadido en el puesto #${position}; los demás bajaron un lugar.` : "Nivel añadido al final de la lista.";
     });
   };
@@ -127,6 +157,12 @@ function AddDemonForm({ ctx }: { ctx: Ctx }) {
         <div className="field">
           <label>CREADOR (OPCIONAL)</label>
           <input value={creator} onChange={(event) => setCreator(event.target.value)} maxLength={60} />
+        </div>
+        <ColorField label="COLOR DEL NOMBRE DEL NIVEL (OPCIONAL)" value={nameColor} onChange={setNameColor} />
+        <ColorField label="COLOR DEL CREADOR (OPCIONAL)" value={creatorColor} onChange={setCreatorColor} />
+        <div className="field">
+          <label>DESCRIPCIÓN (OPCIONAL)</label>
+          <textarea rows={3} maxLength={600} value={description} onChange={(event) => setDescription(event.target.value)} />
         </div>
         <ImagePicker label="IMAGEN DEL NIVEL" file={file} onChange={setFile} wide />
         <div className="field">
