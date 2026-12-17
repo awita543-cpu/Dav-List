@@ -7,9 +7,13 @@ Independent Geometry Dash rankings built with Next.js and Supabase.
 - Public player and Demon List rankings.
 - Public record submission form without account registration.
 - Video upload directly from mobile/desktop, or an external video link (both may be supplied).
-- Private staff inbox with signed, time-limited access to uploaded evidence.
+- Private staff inbox with an in-page video player (play, pause, seek) and download button for uploaded evidence.
+- Description is optional on public submissions; player name, level and a video (file or link) are required.
 - Staff-only approval/rejection. Approval creates or finds the player and awards the demon's configured points.
-- Staff-only manual point adjustments and player avatar/level image uploads.
+- Staff-only panel with tabs: inbox, players, demons and add.
+- Edit, ban, reset points, delete and re-rank players; photos and country flags.
+- Edit, hide, delete and re-order demons with images; positions shift automatically.
+- Manual point adjustments and image uploads.
 - Row Level Security for database and storage access.
 
 ## Supabase setup
@@ -44,6 +48,14 @@ The `dav-images` bucket is public for profile and level thumbnails. Only staff a
 ## Access control
 
 The `/admin` page checks membership in `public.staff`, and database/storage RLS policies enforce staff permissions independently of the UI. Never expose a Supabase service-role key in the browser. Public visitors can only insert pending submissions; they cannot read the inbox, approve records, award points, or edit rankings.
+
+## Changelog
+
+See `CHANGELOG.md`.
+
+## Deploy
+
+After running `supabase/schema.sql`, push these files to the branch Vercel deploys (usually `main`) and wait for the new deployment to finish. If `/admin` still shows the old English panel, Vercel is serving an older commit.
 
 ## Points
 
