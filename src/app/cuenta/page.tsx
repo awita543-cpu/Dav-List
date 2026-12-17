@@ -39,7 +39,6 @@ export default function Account() {
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  // formulario de solicitud
   const [demonName, setDemonName] = useState("");
   const [description, setDescription] = useState("");
   const [videoUrl, setVideoUrl] = useState("");

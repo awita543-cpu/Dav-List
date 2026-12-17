@@ -25,7 +25,6 @@ export const PERMISSIONS: { key: PermKey; label: string; hint: string; group: st
   { key: "manage_site", label: "Editar el sitio", hint: "Reglas, créditos y textos de la página.", group: "Sitio" },
 ];
 
-// Debe coincidir con public.default_admin_perms() en supabase/schema.sql
 export const DEFAULT_ADMIN_PERMS: Perms = {
   add_players: true,
   edit_player_name: true,
@@ -50,7 +49,6 @@ export type StaffMe = {
 
 export type BanInfo = { is_banned: boolean; banned_until?: string | null; ban_until?: string | null };
 
-/** ¿El baneo sigue vigente ahora mismo? (permanente = sin fecha) */
 export function banActive(item: BanInfo): boolean {
   if (!item.is_banned) return false;
   const until = item.banned_until ?? item.ban_until ?? null;
@@ -75,7 +73,6 @@ export const DURATION_UNITS: { value: DurationUnit; label: string }[] = [
   { value: "years", label: "Años" },
 ];
 
-/** Devuelve la fecha ISO de fin del baneo, o null si es permanente. */
 export function banUntil(amount: number, unit: DurationUnit): string | null {
   if (unit === "permanent") return null;
   const n = Math.max(1, Math.floor(amount));

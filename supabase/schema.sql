@@ -1,9 +1,4 @@
--- DAV List v1.7.0 — esquema completo (se puede ejecutar varias veces).
--- Ejecuta TODO este archivo en Supabase → SQL Editor.
-
 create extension if not exists pgcrypto;
-
--- ───────────────────────── Tablas base ─────────────────────────
 
 create table if not exists public.staff (
   user_id uuid primary key references auth.users(id) on delete cascade,
@@ -93,7 +88,6 @@ alter table public.submissions alter column description set default '';
 alter table public.submissions drop constraint if exists submissions_description_check;
 alter table public.submissions add constraint submissions_description_check check (char_length(description) <= 1500);
 
--- Cuentas opcionales de la comunidad (inicio de sesión para jugadores).
 create table if not exists public.profiles (
   user_id uuid primary key references auth.users(id) on delete cascade,
   username text not null,
@@ -108,18 +102,12 @@ create table if not exists public.profiles (
 );
 create unique index if not exists profiles_username_lower_idx on public.profiles (lower(username));
 
--- Ajustes editables del sitio (reglas, créditos, textos…).
 create table if not exists public.site_settings (
   key text primary key,
   value text not null default '',
   updated_at timestamptz not null default now(),
   updated_by uuid
 );
-
--- ───────────────────────── Permisos ─────────────────────────
--- El OWNER (is_owner = true) tiene todos los permisos siempre.
--- Los demás miembros del staff solo tienen los que estén en staff.permissions.
--- Un miembro baneado (o con baneo vigente) pierde TODOS los permisos.
 
 create or replace function public.dav_owner_email()
 returns text language sql immutable as $$ select 'dmmcraftoficial@gmail.com'::text $$;
@@ -172,13 +160,10 @@ returns boolean language sql stable security definer set search_path = public as
   );
 $$;
 
--- Los administradores que ya existían conservan un conjunto de permisos básico.
 update public.staff
 set permissions = public.default_admin_perms()
 where permissions = '{}'::jsonb and not is_owner;
 update public.staff set role_label = 'Moderador' where role = 'moderator' and role_label = 'Administrador';
-
--- ───────────────────────── Owner + perfiles automáticos ─────────────────────────
 
 create or replace function public.unique_username(base text)
 returns text language plpgsql security definer set search_path = public as $$
@@ -191,8 +176,6 @@ begin
 end;
 $$;
 
--- Crea (y vincula) el jugador de una cuenta. Devuelve null si el nombre ya existe en el ranking
--- (así nadie se hace pasar por un jugador del top: el owner lo vincula a mano).
 create or replace function public.create_player_for_profile(p_uid uuid, p_country text, p_code text)
 returns uuid language plpgsql security definer set search_path = public as $$
 declare v_name text; v_linked uuid; v_id uuid;
@@ -256,7 +239,6 @@ drop trigger if exists dav_on_auth_user_created on auth.users;
 create trigger dav_on_auth_user_created after insert on auth.users
 for each row execute function public.handle_new_user();
 
--- Rellena perfiles de las cuentas que ya existían y marca al owner.
 insert into public.profiles (user_id, username, email)
 select u.id, public.unique_username(coalesce(u.raw_user_meta_data ->> 'username', split_part(u.email, '@', 1))), u.email
 from auth.users u
@@ -269,8 +251,6 @@ select u.id, 'owner', true, u.email, 'Owner', '#ff3b3b'
 from auth.users u
 where lower(u.email) = public.dav_owner_email()
 on conflict (user_id) do update set is_owner = true, role = 'owner', is_banned = false, banned_until = null;
-
--- ───────────────────────── Seguridad por filas ─────────────────────────
 
 alter table public.staff enable row level security;
 alter table public.players enable row level security;
@@ -333,8 +313,6 @@ drop policy if exists "Site editors write settings" on public.site_settings;
 create policy "Site editors write settings" on public.site_settings for all to authenticated
   using (public.has_perm('manage_site')) with check (public.has_perm('manage_site'));
 
--- ───────────────────────── Guardias (se aplican siempre, aunque se salten la interfaz) ─────────────────────────
-
 create or replace function public.players_guard()
 returns trigger language plpgsql set search_path = public as $$
 declare
@@ -367,7 +345,6 @@ begin
     return old;
   end if;
 
-  -- UPDATE
   new.created_by := old.created_by;
   v_self := exists (
     select 1 from public.profiles p
@@ -508,8 +485,6 @@ revoke execute on function public.claim_player(text, text) from public, anon;
 grant execute on function public.claim_player(text, text) to authenticated;
 revoke execute on function public.create_player_for_profile(uuid, text, text) from public, anon, authenticated;
 
--- ───────────────────────── Ranking público ─────────────────────────
-
 drop view if exists public.player_rankings;
 create view public.player_rankings as
 select p.id, p.username, p.country, p.country_code, p.avatar_url,
@@ -528,8 +503,6 @@ order by points desc,completions desc,p.username asc;
 
 grant select on public.player_rankings to anon, authenticated;
 
--- ───────────────────────── Permisos de tabla ─────────────────────────
-
 grant select on public.players,public.demons,public.completions to anon,authenticated;
 grant insert,update,delete on public.players,public.demons,public.completions to authenticated;
 grant select,insert,update,delete on public.staff to authenticated;
@@ -538,8 +511,6 @@ grant select on public.site_settings to anon, authenticated;
 grant insert,update,delete on public.site_settings to authenticated;
 grant insert (player_name,country,demon_name,description,video_path,video_url) on public.submissions to anon,authenticated;
 grant select,update on public.submissions to authenticated;
-
--- ───────────────────────── Almacenamiento ─────────────────────────
 
 insert into storage.buckets (id,name,public,file_size_limit,allowed_mime_types)
 values ('dav-media','dav-media',false,52428800,array['video/mp4','video/webm','video/quicktime'])
@@ -565,8 +536,6 @@ create policy "Staff manage DAV images" on storage.objects for all to authentica
 create index if not exists completions_player_status_idx on public.completions(player_id,status);
 create index if not exists completions_demon_status_idx on public.completions(demon_id,status);
 create index if not exists submissions_status_date_idx on public.submissions(status,submitted_at desc);
-
--- ───────────────────────── Funciones de ranking ─────────────────────────
 
 drop function if exists public.demon_insert(text, text, integer, integer, text, boolean);
 

@@ -9,11 +9,6 @@ const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
 const fail = (message: string, status = 400) => NextResponse.json({ error: message }, { status });
 
-/**
- * Acciones que requieren la service-role key (crear cuentas, cambiar contraseñas).
- * Solo las puede ejecutar el OWNER: se valida el token de sesión contra la tabla staff.
- * La service-role key NUNCA sale del servidor.
- */
 export async function POST(request: Request) {
   if (!url || !serviceKey) {
     return fail("Falta SUPABASE_SERVICE_ROLE_KEY en las variables de entorno del servidor (Vercel).", 500);

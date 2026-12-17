@@ -9,7 +9,6 @@ type BanFormProps = {
   onSubmit: (reason: string, until: string | null) => void;
 };
 
-/** Razón + duración (permanente, segundos, minutos, horas, días, meses, años). */
 export function BanForm({ busy, label, onSubmit }: BanFormProps) {
   const [reason, setReason] = useState("");
   const [amount, setAmount] = useState("1");
