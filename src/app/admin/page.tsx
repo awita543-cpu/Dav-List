@@ -16,6 +16,7 @@ type Tab = "inbox" | "players" | "demons" | "add";
 type Flash = { kind: "ok" | "error"; text: string };
 
 export default function Admin() {
+  const db = supabase;
   const [session, setSession] = useState<Session | null>(null);
   const [authorized, setAuthorized] = useState(false);
   const [checking, setChecking] = useState(true);
@@ -42,16 +43,16 @@ export default function Admin() {
   }, [flash]);
 
   const load = useCallback(async () => {
-    if (!supabase) return;
+    if (!db) return;
     const [subs, pls, dms, cmp, rnk] = await Promise.all([
-      supabase.from("submissions").select("*").order("submitted_at", { ascending: false }),
-      supabase
+      db.from("submissions").select("*").order("submitted_at", { ascending: false }),
+      db
         .from("players")
         .select("id,username,country,country_code,manual_points,avatar_url,is_banned")
         .order("username"),
-      supabase.from("demons").select("id,name,position,creator,points,image_url,is_active").order("position"),
-      supabase.from("completions").select("player_id,demon_id").eq("status", "approved"),
-      supabase
+      db.from("demons").select("id,name,position,creator,points,image_url,is_active").order("position"),
+      db.from("completions").select("player_id,demon_id").eq("status", "approved"),
+      db
         .from("player_rankings")
         .select("id,username,points,completions")
         .order("points", { ascending: false })
@@ -79,8 +80,8 @@ export default function Admin() {
           const extension = path.split(".").pop() || "mp4";
           const fileName = `${item.player_name}-${item.demon_name}.${extension}`.replace(/[^a-zA-Z0-9._-]/g, "_");
           const [play, download] = await Promise.all([
-            supabase.storage.from("dav-media").createSignedUrl(path, 7200),
-            supabase.storage.from("dav-media").createSignedUrl(path, 7200, { download: fileName }),
+            db.storage.from("dav-media").createSignedUrl(path, 7200),
+            db.storage.from("dav-media").createSignedUrl(path, 7200, { download: fileName }),
           ]);
           if (play.data?.signedUrl && download.data?.signedUrl) {
             links[item.id] = { play: play.data.signedUrl, download: download.data.signedUrl };
@@ -88,35 +89,35 @@ export default function Admin() {
         }),
     );
     setVideoLinks(links);
-  }, [fail]);
+  }, [db, fail]);
 
   useEffect(() => {
-    if (!supabase) {
+    if (!db) {
       setChecking(false);
       return;
     }
-    supabase.auth.getSession().then(({ data }) => setSession(data.session));
+    db.auth.getSession().then(({ data }) => setSession(data.session));
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event, next) => setSession(next));
+    } = db.auth.onAuthStateChange((_event, next) => setSession(next));
     return () => subscription.unsubscribe();
   }, []);
 
   useEffect(() => {
     async function verify() {
-      if (!supabase || !session) {
+      if (!db || !session) {
         setAuthorized(false);
         setChecking(false);
         return;
       }
-      const { data, error } = await supabase.from("staff").select("user_id").eq("user_id", session.user.id).maybeSingle();
+      const { data, error } = await db.from("staff").select("user_id").eq("user_id", session.user.id).maybeSingle();
       const allowed = !error && !!data;
       setAuthorized(allowed);
       setChecking(false);
       if (allowed) await load();
     }
     verify();
-  }, [session, load]);
+  }, [db, session, load]);
 
   const run = useCallback(
     async (key: string, job: () => Promise<string | void>) => {
@@ -137,13 +138,13 @@ export default function Admin() {
   async function login(event: FormEvent) {
     event.preventDefault();
     setLoginError("");
-    if (!supabase) return;
-    const { error } = await supabase.auth.signInWithPassword({ email, password });
+    if (!db) return;
+    const { error } = await db.auth.signInWithPassword({ email, password });
     if (error) setLoginError(error.message);
   }
 
   const ctx: Ctx | null =
-    supabase && session ? { db: supabase, userId: session.user.id, busy, run, fail } : null;
+    db && session ? { db, userId: session.user.id, busy, run, fail } : null;
   const pending = submissions.filter((item) => item.status === "pending").length;
 
   const tabs: { id: Tab; label: string }[] = [
@@ -173,7 +174,7 @@ export default function Admin() {
         <p>Revisa récords y administra jugadores, niveles, fotos, países y puntos desde un solo lugar.</p>
       </section>
 
-      {!supabase ? (
+      {!db ? (
         <div className="notice">Configura Supabase primero.</div>
       ) : !session ? (
         <div className="form-card" style={{ maxWidth: 430 }}>
@@ -196,7 +197,7 @@ export default function Admin() {
       ) : !authorized || !ctx ? (
         <div className="error">
           Esta cuenta no está autorizada como administradora.{" "}
-          <button className="secondary" onClick={() => supabase.auth.signOut()}>
+          <button className="secondary" onClick={() => db.auth.signOut()}>
             Cerrar sesión
           </button>
         </div>
@@ -225,7 +226,7 @@ export default function Admin() {
           {tab === "add" && <AddTab ctx={ctx} />}
 
           <div className="top-gap">
-            <button className="secondary" onClick={() => supabase.auth.signOut()}>
+            <button className="secondary" onClick={() => db.auth.signOut()}>
               Cerrar sesión
             </button>
           </div>
