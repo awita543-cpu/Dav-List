@@ -57,7 +57,11 @@ alter table public.demons add column if not exists difficulty text not null defa
 alter table public.demons drop constraint if exists demons_difficulty_check;
 alter table public.demons add constraint demons_difficulty_check check (difficulty in ('easy','medium','insane','extreme'));
 alter table public.demons drop constraint if exists demons_position_key;
-alter table public.demons add constraint demons_position_key unique (position) deferrable initially immediate;
+-- v1.9.2: cada lista (extreme/insane/medium/easy) tiene su propio Top 1, Top 2...
+update public.demons d set position = r.rn
+from (select id, row_number() over (partition by difficulty order by position, created_at, id) as rn from public.demons) r
+where d.id = r.id and d.position <> r.rn;
+alter table public.demons add constraint demons_position_key unique (difficulty, position) deferrable initially immediate;
 
 create table if not exists public.completions (
   id uuid primary key default gen_random_uuid(),
@@ -562,17 +566,19 @@ declare
   last_position integer;
   target integer;
   new_id uuid;
+  v_diff text;
 begin
   if not public.has_perm('add_demons') then raise exception 'No tienes permiso para añadir niveles'; end if;
   perform set_config('dav.bypass', '1', true);
   set constraints public.demons_position_key deferred;
-  select coalesce(max(position), 0) into last_position from public.demons;
+  v_diff := case when p_difficulty in ('easy','medium','insane','extreme') then p_difficulty else 'extreme' end;
+  select coalesce(max(position), 0) into last_position from public.demons where difficulty = v_diff;
   target := least(greatest(coalesce(p_position, last_position + 1), 1), last_position + 1);
-  update public.demons set position = position + 1 where position >= target;
+  update public.demons set position = position + 1 where difficulty = v_diff and position >= target;
   insert into public.demons (name, creator, position, points, image_url, is_active, description, name_color, creator_color, difficulty, created_by)
   values (trim(p_name), nullif(trim(p_creator), ''), target, greatest(p_points, 0), p_image_url, coalesce(p_active, true),
           nullif(trim(p_description), ''), nullif(trim(p_name_color), ''), nullif(trim(p_creator_color), ''),
-          case when p_difficulty in ('easy','medium','insane','extreme') then p_difficulty else 'extreme' end, auth.uid())
+          v_diff, auth.uid())
   returning id into new_id;
   perform set_config('dav.bypass', '', true);
   return new_id;
@@ -586,18 +592,19 @@ declare
   last_position integer;
   current_position integer;
   target integer;
+  v_diff text;
 begin
   if not public.has_perm('edit_demons') then raise exception 'No tienes permiso para mover niveles'; end if;
   perform set_config('dav.bypass', '1', true);
   set constraints public.demons_position_key deferred;
-  select position into current_position from public.demons where id = p_id;
+  select position, difficulty into current_position, v_diff from public.demons where id = p_id;
   if current_position is null then raise exception 'El nivel no existe'; end if;
-  select max(position) into last_position from public.demons;
+  select max(position) into last_position from public.demons where difficulty = v_diff;
   target := least(greatest(p_position, 1), last_position);
   if target < current_position then
-    update public.demons set position = position + 1 where position >= target and position < current_position;
+    update public.demons set position = position + 1 where difficulty = v_diff and position >= target and position < current_position;
   elsif target > current_position then
-    update public.demons set position = position - 1 where position > current_position and position <= target;
+    update public.demons set position = position - 1 where difficulty = v_diff and position > current_position and position <= target;
   end if;
   update public.demons set position = target where id = p_id;
   perform set_config('dav.bypass', '', true);
@@ -609,14 +616,15 @@ returns void
 language plpgsql security definer set search_path = public as $$
 declare
   removed_position integer;
+  v_diff text;
 begin
   if not public.has_perm('delete_demons') then raise exception 'No tienes permiso para eliminar niveles'; end if;
   perform set_config('dav.bypass', '1', true);
   set constraints public.demons_position_key deferred;
-  select position into removed_position from public.demons where id = p_id;
+  select position, difficulty into removed_position, v_diff from public.demons where id = p_id;
   if removed_position is null then return; end if;
   delete from public.demons where id = p_id;
-  update public.demons set position = position - 1 where position > removed_position;
+  update public.demons set position = position - 1 where difficulty = v_diff and position > removed_position;
   perform set_config('dav.bypass', '', true);
 end;
 $$;
@@ -745,3 +753,21 @@ end;
 $$;
 revoke execute on function public.rename_me(text) from public, anon;
 grant execute on function public.rename_me(text) to authenticated;
+
+-- v1.9.2: al pasar un nivel a otra lista queda al final de esa lista y la lista de origen se reordena sola
+create or replace function public.demons_difficulty_change()
+returns trigger language plpgsql set search_path = public as $$
+begin
+  if new.difficulty is distinct from old.difficulty then
+    set constraints public.demons_position_key deferred;
+    perform set_config('dav.bypass', '1', true);
+    update public.demons set position = position - 1 where difficulty = old.difficulty and position > old.position and id <> old.id;
+    select coalesce(max(position), 0) + 1 into new.position from public.demons where difficulty = new.difficulty and id <> old.id;
+    perform set_config('dav.bypass', '', true);
+  end if;
+  return new;
+end;
+$$;
+drop trigger if exists demons_difficulty_trg on public.demons;
+create trigger demons_difficulty_trg before update of difficulty on public.demons
+for each row execute function public.demons_difficulty_change();

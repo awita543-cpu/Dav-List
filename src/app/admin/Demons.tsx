@@ -13,10 +13,13 @@ type DemonsTabProps = { ctx: Ctx; demons: Demon[]; players: Player[]; completion
 export function DemonsTab({ ctx, demons, players, completions }: DemonsTabProps) {
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState("all");
-  const visible = demons.filter(
-    (demon) =>
-      demon.name.toLowerCase().includes(query.trim().toLowerCase()) && (filter === "all" || demon.difficulty === filter),
-  );
+  const order = (value?: string | null) => DIFFICULTIES.findIndex((item) => item.value === value);
+  const visible = demons
+    .filter(
+      (demon) =>
+        demon.name.toLowerCase().includes(query.trim().toLowerCase()) && (filter === "all" || demon.difficulty === filter),
+    )
+    .sort((a, b) => order(a.difficulty) - order(b.difficulty) || a.position - b.position);
 
   return (
     <section>
@@ -55,7 +58,7 @@ export function DemonsTab({ ctx, demons, players, completions }: DemonsTabProps)
         {!visible.length && <div className="empty panel">No hay niveles.</div>}
       </div>
       <p className="muted help">
-        Al mover un nivel de puesto los demás suben o bajan solos. Cambiar los puntos de un nivel recalcula a todos sus
+        Cada lista (Extreme, Insane, Medium, Easy) tiene su propio Top 1. Al mover un nivel de puesto, los demás de esa misma lista suben o bajan solos. Cambiar los puntos de un nivel recalcula a todos sus
         completadores.
       </p>
     </section>
@@ -227,7 +230,7 @@ function DemonCard({ ctx, demon, players, completerIds }: DemonCardProps) {
               <input value={creator} onChange={(event) => setCreator(event.target.value)} maxLength={60} />
             </div>
             <div className="field">
-              <label>POSICIÓN</label>
+              <label>POSICIÓN EN SU LISTA</label>
               <input type="number" min="1" value={position} onChange={(event) => setPosition(event.target.value)} />
             </div>
             <div className="field">

@@ -1,5 +1,14 @@
 # Changelog
 
+## v1.9.2
+
+### Corregido
+- **Cada lista tiene su propio Top 1**: poner un nivel en el puesto #1 de Insane, Medium o Easy ya no mueve la lista principal (Extreme). Las posiciones se cuentan por lista.
+- Al pasar un nivel a otra lista queda al final de esa lista y la lista de origen se reordena sola.
+
+### Requiere
+- Ejecutar de nuevo `supabase/schema.sql` completo (renumera las posiciones por lista, sin perder datos).
+
 ## v1.9.1
 
 ### Añadido

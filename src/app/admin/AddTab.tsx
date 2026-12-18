@@ -145,7 +145,7 @@ function AddDemonForm({ ctx }: { ctx: Ctx }) {
       setNameColor("");
       setCreatorColor("");
       setDescription("");
-      return position ? `Nivel añadido en el puesto #${position}; los demás bajaron un lugar.` : "Nivel añadido al final de la lista.";
+      return position ? `Nivel añadido en el puesto #${position} de su lista; los demás de esa lista bajaron un lugar.` : "Nivel añadido al final de la lista.";
     });
   };
 
@@ -178,7 +178,7 @@ function AddDemonForm({ ctx }: { ctx: Ctx }) {
         </div>
         <div className="field">
           <label>POSICIÓN EN LA LISTA</label>
-          <input type="number" min="1" value={position} onChange={(event) => setPosition(event.target.value)} placeholder="Vacío = al final. 1 = Top 1" />
+          <input type="number" min="1" value={position} onChange={(event) => setPosition(event.target.value)} placeholder="Vacío = al final. 1 = Top 1 de esa lista" />
         </div>
         <div className="field">
           <label>VALOR EN PUNTOS</label>
