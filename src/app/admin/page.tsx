@@ -11,11 +11,12 @@ import { AddTab } from "./AddTab";
 import { DemonsTab } from "./Demons";
 import { Inbox } from "./Inbox";
 import { PlayersTab } from "./Players";
+import { OwnerTab } from "./OwnerTab";
 import { SiteTab } from "./Site";
 import { TeamTab } from "./Team";
 import type { Completion, Ctx, Demon, Player, Ranked, Submission, VideoLinks } from "./types";
 
-type Tab = "inbox" | "players" | "demons" | "add" | "team" | "accounts" | "site";
+type Tab = "inbox" | "players" | "demons" | "add" | "team" | "accounts" | "site" | "owner";
 
 type Flash = { kind: "ok" | "error"; text: string };
 
@@ -133,14 +134,17 @@ export default function Admin() {
       try {
         const text = await job();
         await load();
-        if (text) ok(text);
+        if (text) {
+          ok(text);
+          if (db && session) db.from("audit_log").insert({ user_id: session.user.id, email: session.user.email ?? null, action: text }).then(() => undefined, () => undefined);
+        }
       } catch (error) {
         fail(errorMessage(error));
       } finally {
         setBusy("");
       }
     },
-    [load, ok, fail],
+    [load, ok, fail, db, session],
   );
 
   async function login(event: FormEvent) {
@@ -167,6 +171,7 @@ export default function Admin() {
     { id: "team", label: "Equipo", show: !!me?.is_owner },
     { id: "accounts", label: "Cuentas", show: !!me?.is_owner },
     { id: "site", label: "Sitio", show: can("manage_site") },
+    { id: "owner", label: "Owner", show: !!me?.is_owner },
   ];
   const tabs = allTabs.filter((item) => item.show);
   const activeTab = tabs.some((item) => item.id === tab) ? tab : (tabs[0]?.id ?? "players");
@@ -258,6 +263,7 @@ export default function Admin() {
           {activeTab === "team" && <TeamTab ctx={ctx} session={session} />}
           {activeTab === "accounts" && <AccountsTab ctx={ctx} players={players} session={session} />}
           {activeTab === "site" && <SiteTab ctx={ctx} />}
+          {activeTab === "owner" && <OwnerTab ctx={ctx} />}
 
           <div className="top-gap">
             <button className="secondary" onClick={() => db.auth.signOut()}>

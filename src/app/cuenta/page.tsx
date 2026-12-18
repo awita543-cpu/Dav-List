@@ -10,6 +10,7 @@ import { errorMessage } from "@/lib/format";
 import { ImagePicker } from "@/components/ImagePicker";
 import { uploadImage } from "@/lib/images";
 import { banActive, banText, safeColor } from "@/lib/perms";
+import { useSiteSettings } from "@/lib/site";
 import { supabase } from "@/lib/supabase";
 
 type Profile = {
@@ -22,9 +23,10 @@ type Profile = {
   ban_reason: string | null;
 };
 type Me = { id: string; username: string; country: string | null; country_code: string | null; avatar_url: string | null; lock_avatar: boolean; lock_name: boolean };
-type Mine = { id: string; demon_name: string; status: string; submitted_at: string };
+type Mine = { id: string; demon_name: string; status: string; submitted_at: string; review_note: string | null; points_awarded: number | null };
 
 export default function Account() {
+  const site = useSiteSettings();
   const db = supabase;
   const [session, setSession] = useState<Session | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
@@ -73,7 +75,7 @@ export default function Account() {
       const [player, rankings, subs, dm] = await Promise.all([
         db.from("players").select("id,username,country,country_code,avatar_url,lock_avatar,lock_name").eq("id", prof.linked_player_id).maybeSingle(),
         db.from("player_rankings").select("id,points").order("points", { ascending: false }).order("completions", { ascending: false }).order("username", { ascending: true }),
-        db.from("submissions").select("id,demon_name,status,submitted_at").eq("user_id", session.user.id).order("submitted_at", { ascending: false }),
+        db.from("submissions").select("id,demon_name,status,submitted_at,review_note,points_awarded").eq("user_id", session.user.id).order("submitted_at", { ascending: false }),
         db.from("demons").select("name").eq("is_active", true).order("position"),
       ]);
       setMe((player.data as Me | null) ?? null);
@@ -202,6 +204,7 @@ export default function Account() {
     event.preventDefault();
     if (!db || !me) return;
     setError("");
+    if (site.submissions_open === "no") return setError("Los envíos de récords están cerrados por ahora.");
     setMessage("");
     if (!video && !videoUrl.trim()) return setError("Adjunta un vídeo o pega un enlace de prueba.");
     if (video && (!video.type.startsWith("video/") || video.size > 50 * 1024 * 1024)) return setError("El archivo debe ser un vídeo de máximo 50 MB.");
@@ -370,6 +373,8 @@ export default function Account() {
                         <span className="manage-title"><strong>{item.demon_name}</strong><small className="muted">{new Date(item.submitted_at).toLocaleString("es-CO")}</small></span>
                         <span className={`badge${item.status === "rejected" ? " danger" : ""}`}>{statusLabel[item.status] ?? item.status}</span>
                       </div>
+                      {item.status === "approved" && !!item.points_awarded && <p className="reward-note">🏆 +{item.points_awarded} puntos</p>}
+                      {item.review_note && <p className="reward-note">{item.review_note}</p>}
                     </div>
                   ))}
                   {!mine.length && <div className="empty panel">Todavía no has enviado solicitudes.</div>}

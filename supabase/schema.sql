@@ -300,7 +300,8 @@ create policy "Staff manage completions" on public.completions for all to authen
 
 drop policy if exists "Public can submit records" on public.submissions;
 create policy "Public can submit records" on public.submissions for insert to anon, authenticated
-  with check (status = 'pending' and reviewed_at is null and reviewed_by is null);
+  with check (status = 'pending' and reviewed_at is null and reviewed_by is null
+    and coalesce((select value from public.site_settings where key = 'submissions_open'), 'yes') <> 'no');
 drop policy if exists "Staff read submissions" on public.submissions;
 create policy "Staff read submissions" on public.submissions for select to authenticated
   using (public.has_perm('review_submissions'));
@@ -771,3 +772,27 @@ $$;
 drop trigger if exists demons_difficulty_trg on public.demons;
 create trigger demons_difficulty_trg before update of difficulty on public.demons
 for each row execute function public.demons_difficulty_change();
+
+-- v1.9.3: puntos manuales al aprobar un envío y mensaje para el jugador
+alter table public.submissions add column if not exists points_awarded integer;
+
+-- v1.9.4: registro de actividad y borrado de envíos para el owner
+create table if not exists public.audit_log (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid,
+  email text,
+  action text not null,
+  created_at timestamptz not null default now()
+);
+alter table public.audit_log enable row level security;
+drop policy if exists "Staff write audit" on public.audit_log;
+create policy "Staff write audit" on public.audit_log for insert to authenticated
+  with check (user_id = auth.uid() and exists (select 1 from public.staff s where s.user_id = auth.uid()));
+drop policy if exists "Owner read audit" on public.audit_log;
+create policy "Owner read audit" on public.audit_log for select to authenticated using (public.is_owner());
+grant select, insert on public.audit_log to authenticated;
+create index if not exists audit_log_date_idx on public.audit_log(created_at desc);
+
+grant delete on public.submissions to authenticated;
+drop policy if exists "Owner delete submissions" on public.submissions;
+create policy "Owner delete submissions" on public.submissions for delete to authenticated using (public.is_owner());

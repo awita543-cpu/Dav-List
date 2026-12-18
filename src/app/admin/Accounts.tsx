@@ -163,6 +163,8 @@ function ProfileCard({ ctx, session, item, players, isStaff, onDone }: { ctx: Ct
   const [label, setLabel] = useState(item.role_label ?? "");
   const [color, setColor] = useState(item.role_color ?? "");
   const [linked, setLinked] = useState(item.linked_player_id ?? "");
+  const [newPass, setNewPass] = useState("");
+  const [newEmail, setNewEmail] = useState("");
   const busy = ctx.busy === item.user_id;
   const banned = banActive({ is_banned: item.is_banned, banned_until: item.banned_until });
   const linkedPlayer = players.find((player) => player.id === item.linked_player_id);
@@ -184,6 +186,22 @@ function ProfileCard({ ctx, session, item, players, isStaff, onDone }: { ctx: Ct
       return `Cuenta de ${item.username} borrada.`;
     });
   };
+
+  const setPassword = () =>
+    ctx.run(item.user_id, async () => {
+      if (!window.confirm(`¿Cambiar la contraseña de ${item.username}? Dile la nueva por un medio seguro.`)) return;
+      await callAccounts(session, { action: "set_password", user_id: item.user_id, password: newPass });
+      setNewPass("");
+      return `Contraseña de ${item.username} cambiada.`;
+    });
+
+  const setEmailNow = () =>
+    ctx.run(item.user_id, async () => {
+      await callAccounts(session, { action: "set_email", user_id: item.user_id, email: newEmail });
+      setNewEmail("");
+      await onDone();
+      return `Correo de ${item.username} cambiado.`;
+    });
 
   const giveStaff = () =>
     ctx.run(item.user_id, async () => {
@@ -271,6 +289,24 @@ function ProfileCard({ ctx, session, item, players, isStaff, onDone }: { ctx: Ct
               label="Banear cuenta"
               onSubmit={(reason, until) => update({ is_banned: true, banned_until: until, ban_reason: reason || null }, "Cuenta baneada.")}
             />
+          )}
+          {ctx.me.is_owner && (
+            <>
+              <h4>Acceso (solo owner)</h4>
+              <p className="muted help">Las contraseñas no se pueden ver: solo puedes poner una nueva.</p>
+              <div className="admin-grid">
+                <div className="field">
+                  <label>NUEVA CONTRASEÑA (mín. 8)</label>
+                  <input type="text" autoComplete="off" value={newPass} onChange={(e) => setNewPass(e.target.value)} />
+                  <button className="secondary" disabled={busy || newPass.length < 8} onClick={setPassword}>Cambiar contraseña</button>
+                </div>
+                <div className="field">
+                  <label>NUEVO CORREO</label>
+                  <input type="email" autoComplete="off" value={newEmail} onChange={(e) => setNewEmail(e.target.value)} placeholder={item.email ?? ""} />
+                  <button className="secondary" disabled={busy || !/^\S+@\S+\.\S+$/.test(newEmail)} onClick={setEmailNow}>Cambiar correo</button>
+                </div>
+              </div>
+            </>
           )}
           {ctx.me.is_owner && !(ctx.userId === item.user_id) && (
             <div className="action-row">

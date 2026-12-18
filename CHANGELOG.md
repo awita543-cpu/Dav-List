@@ -1,5 +1,26 @@
 # Changelog
 
+## v1.9.4
+
+### Añadido (panel Owner)
+- **Pestaña Owner**: copia de seguridad en JSON, registro de actividad del equipo (quién hizo qué) y zona peligrosa (borrar envíos rechazados, borrar envíos antiguos con sus vídeos, poner a 0 todos los puntos manuales). Cada borrado pide escribir BORRAR.
+- **Control del sitio** (en *Sitio*, solo owner): abrir/cerrar los envíos de récords, abrir/cerrar el registro de cuentas, máximo de cuentas por IP, aviso de mantenimiento, color principal del sitio y enlaces de Discord y YouTube.
+- **Cuentas**: el owner puede cambiar la contraseña y el correo de cualquier cuenta. Las contraseñas actuales no se pueden ver.
+
+### Requiere
+- Ejecutar de nuevo `supabase/schema.sql` completo.
+- `SUPABASE_SERVICE_ROLE_KEY` en Vercel (ya la usas para las cuentas).
+
+## v1.9.3
+
+### Añadido
+- **Puntos a tu gusto al aprobar**: "Aprobar y asignar puntos" abre un panel donde escribes los puntos y un mensaje para el jugador. Funciona aunque el nivel no exista en la Demon List (se dan solo los puntos).
+- **Mensaje al jugador**: lo ve en *Mis solicitudes* de su cuenta, con los puntos ganados. También puedes rechazar con un mensaje.
+- **Vídeos incrustados en la bandeja**: los enlaces de YouTube, TikTok y Streamable se ven directamente. Los demás siguen con "Abrir enlace".
+
+### Requiere
+- Ejecutar de nuevo `supabase/schema.sql` completo.
+
 ## v1.9.2
 
 ### Corregido

@@ -6,7 +6,6 @@ import { countryByCode } from "@/lib/countries";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-const MAX_PER_IP = 3;
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
@@ -52,6 +51,11 @@ export async function POST(request: Request) {
   if (!country) return fail("Debes elegir tu país.");
 
   const service = createClient(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
+  const { data: cfg } = await service.from("site_settings").select("key,value").in("key", ["signups_open", "max_per_ip"]);
+  const conf = Object.fromEntries((cfg ?? []).map((row: { key: string; value: string }) => [row.key, row.value]));
+  if (conf.signups_open === "no") return fail("El registro de cuentas está cerrado por ahora.", 403);
+  const parsedMax = Math.floor(Number(conf.max_per_ip));
+  const MAX_PER_IP = Number.isFinite(parsedMax) && parsedMax >= 1 ? parsedMax : 3;
   const ipHash = createHmac("sha256", serviceKey).update(ip).digest("hex");
 
   const { count, error: countError } = await service

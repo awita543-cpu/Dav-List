@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { RulesGate } from "@/components/RulesGate";
 import { SeenPing } from "@/components/SeenPing";
+import { SiteChrome } from "@/components/SiteChrome";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -12,6 +13,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
   return (
     <html lang="es">
       <body>
+        <SiteChrome />
         {children}
         <RulesGate />
         <SeenPing />

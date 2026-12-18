@@ -27,7 +27,7 @@ export const DEFAULT_MOD_URL = "https://github.com/awita543-cpu/Afterdav/release
 
 export const DEFAULT_CREDITS = "Creador del mod y de la lista: DavStudio\nMod: [{#ff3b3b|AfterDav}](https://github.com/awita543-cpu/Afterdav/releases/latest)";
 
-export const SETTING_KEYS = ["rules_es", "rules_en", "credits", "announcement", "hero_text", "mod_url"] as const;
+export const SETTING_KEYS = ["rules_es", "rules_en", "credits", "announcement", "hero_text", "mod_url", "submissions_open", "signups_open", "max_per_ip", "maintenance_text", "accent_color", "discord_url", "youtube_url"] as const;
 export type SettingKey = (typeof SETTING_KEYS)[number];
 export type Settings = Record<SettingKey, string>;
 
@@ -37,6 +37,13 @@ export const DEFAULT_SETTINGS: Settings = {
   credits: DEFAULT_CREDITS,
   announcement: "",
   mod_url: DEFAULT_MOD_URL,
+  submissions_open: "yes",
+  signups_open: "yes",
+  max_per_ip: "3",
+  maintenance_text: "",
+  accent_color: "",
+  discord_url: "",
+  youtube_url: "",
   hero_text: "Una clasificación independiente de Geometry Dash basada en récords enviados por la comunidad y revisados por el equipo DAV.",
 };
 

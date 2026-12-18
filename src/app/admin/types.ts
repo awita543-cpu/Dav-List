@@ -12,6 +12,7 @@ export type Submission = {
   status: string;
   submitted_at: string;
   review_note: string | null;
+  points_awarded: number | null;
   user_id: string | null;
   player_id: string | null;
 };

@@ -57,5 +57,27 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: true, ...result });
   }
 
+  if (action === "set_password") {
+    const userId = String(body.user_id ?? "");
+    const next = String(body.password ?? "");
+    if (!userId) return fail("Falta la cuenta.");
+    if (next.length < 8) return fail("La contraseña debe tener al menos 8 caracteres.");
+    const { error } = await service.auth.admin.updateUserById(userId, { password: next });
+    if (error) return fail(error.message, 500);
+    return NextResponse.json({ ok: true });
+  }
+
+  if (action === "set_email") {
+    const userId = String(body.user_id ?? "");
+    const next = String(body.email ?? "").trim().toLowerCase();
+    if (!userId) return fail("Falta la cuenta.");
+    if (!/^\S+@\S+\.\S+$/.test(next)) return fail("Correo no válido.");
+    const { error } = await service.auth.admin.updateUserById(userId, { email: next, email_confirm: true });
+    if (error) return fail(error.message, 500);
+    await service.from("profiles").update({ email: next }).eq("user_id", userId);
+    await service.from("staff").update({ email: next }).eq("user_id", userId);
+    return NextResponse.json({ ok: true });
+  }
+
   return fail("Acción desconocida.");
 }
