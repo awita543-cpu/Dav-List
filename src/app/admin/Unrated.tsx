@@ -18,7 +18,6 @@ export function UnratedTab({ ctx, levels: raw, players, completions }: UnratedTa
   const auto = mode === "points";
   const levels = sortUnrated(raw, mode);
 
-  /** Guarda 1, 2, 3… como posición de cada nivel según el orden de la lista dada. */
   const writePositions = async (list: { id: string; position: number }[]) => {
     for (let i = 0; i < list.length; i++) {
       if (list[i].position === i + 1) continue;

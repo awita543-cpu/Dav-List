@@ -898,12 +898,10 @@ grant delete on public.submissions to authenticated;
 drop policy if exists "Owner delete submissions" on public.submissions;
 create policy "Owner delete submissions" on public.submissions for delete to authenticated using (public.is_owner());
 
--- v1.13.0: el owner puede borrar registros antiguos de actividad
 drop policy if exists "Owner delete audit" on public.audit_log;
 create policy "Owner delete audit" on public.audit_log for delete to authenticated using (public.is_owner());
 grant delete on public.audit_log to authenticated;
 
--- v1.13.0: los puestos de la lista unrated se normalizan (1, 2, 3...) según los puntos
 with ranked as (
   select id, row_number() over (order by points desc, position asc, created_at asc) as rn
   from public.unrated_levels

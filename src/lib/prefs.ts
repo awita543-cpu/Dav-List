@@ -7,7 +7,7 @@ export const PREFS_EVENT = "dav-prefs";
 
 export type Prefs = {
   sound: boolean;
-  volume: number; // 0-100
+  volume: number;
   clickSound: "soft" | "pop" | "retro" | "wood";
   hoverSound: boolean;
   anim: "full" | "reduced" | "off";
@@ -17,7 +17,7 @@ export type Prefs = {
   radius: "sharp" | "normal" | "round";
   bg: "glow" | "plain" | "grid" | "aurora";
   cards: "solid" | "glass";
-  accent: string; // "" = usar tema
+  accent: string;
   podiumGlow: boolean;
   banners: boolean;
   ripple: boolean;
@@ -119,5 +119,4 @@ export function usePrefs(): Prefs {
   return prefs;
 }
 
-/** Script inline que aplica las preferencias antes de pintar (sin parpadeo). */
 export const PREFS_SCRIPT = `try{var r=document.documentElement,p=JSON.parse(localStorage.getItem("${PREFS_KEY}")||"{}"),d={anim:"full",density:"normal",font:"m",radius:"normal",bg:"glow",cards:"solid",layout:"auto"};if(!localStorage.getItem("${PREFS_KEY}")&&matchMedia("(prefers-reduced-motion: reduce)").matches)d.anim="reduced";function g(k){return p[k]||d[k]}r.setAttribute("data-anim",g("anim"));r.setAttribute("data-density",g("density"));r.setAttribute("data-font",g("font"));r.setAttribute("data-radius",g("radius"));r.setAttribute("data-bg",g("bg"));r.setAttribute("data-cards",g("cards"));r.setAttribute("data-glow",p.podiumGlow===false?"off":"on");r.setAttribute("data-banners",p.banners===false?"off":"on");r.setAttribute("data-sticky",p.stickyNav===false?"off":"on");var l=g("layout");r.setAttribute("data-view",l==="auto"?(innerWidth>=1024?"desktop":"mobile"):l);if(/^#[0-9a-fA-F]{6}$/.test(p.accent||""))r.style.setProperty("--accent",p.accent)}catch(e){}`;

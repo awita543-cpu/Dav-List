@@ -77,7 +77,6 @@ export function OwnerTab({ ctx, players, rankings, demons, unrated, completions,
   const askWord = (text: string) => window.prompt(`${text}\n\nEscribe BORRAR para confirmar:`)?.trim() === "BORRAR";
   const askYes = (text: string) => window.confirm(text);
 
-  /* ---------- resumen ---------- */
   const totalPoints = useMemo(() => rankings.reduce((sum, row) => sum + Number(row.points), 0), [rankings]);
   const banned = players.filter((player) => player.is_banned).length;
   const approved = completions.filter((item) => item.status === "approved").length;
@@ -92,7 +91,6 @@ export function OwnerTab({ ctx, players, rankings, demons, unrated, completions,
     ["Líder", rankings[0] ? `${rankings[0].username}` : "—"],
   ];
 
-  /* ---------- puntos masivos ---------- */
   const countries = useMemo(() => [...new Set(players.map((player) => player.country).filter((c): c is string => !!c))].sort(), [players]);
   const targets = useMemo(() => {
     const n = Math.max(1, Math.floor(Number(topN)) || 1);
@@ -126,7 +124,6 @@ export function OwnerTab({ ctx, players, rankings, demons, unrated, completions,
     });
   };
 
-  /* ---------- exportaciones ---------- */
   const backup = () =>
     ctx.run("backup", async () => {
       const tables = ["players", "demons", "completions", "submissions", "profiles", "staff", "site_settings", "unrated_levels"];
@@ -163,7 +160,6 @@ export function OwnerTab({ ctx, players, rankings, demons, unrated, completions,
     download(`registro-${today()}.csv`, toCsv([["Fecha", "Usuario", "Acción"], ...logs.map((log) => [log.created_at, log.email ?? "", log.action])]), "text/csv");
   };
 
-  /* ---------- herramientas ---------- */
   const unbanAll = () => {
     if (!askYes(`¿Quitar el baneo a los ${banned} jugadores baneados?`)) return;
     return ctx.run("unban-all", async () => {
@@ -198,7 +194,6 @@ export function OwnerTab({ ctx, players, rankings, demons, unrated, completions,
       return "Anuncio y aviso de mantenimiento quitados.";
     });
 
-  /* ---------- zona peligrosa ---------- */
   const deleteSubmissions = async (rows: { id: string; video_path: string | null }[]) => {
     const paths = rows.map((row) => row.video_path).filter((path): path is string => !!path);
     if (paths.length) await ctx.db.storage.from("dav-media").remove(paths);
