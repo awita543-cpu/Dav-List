@@ -1,5 +1,30 @@
 # Changelog
 
+## v1.12.0
+
+### Añadido
+- **Lista Hard**: nueva dificultad entre Insane y Medium, con su propio Top 1, pestaña en la portada y en `/demons`, y selector al añadir o mover niveles en el panel.
+- **Niveles sin rate con puntos**: cada nivel de la lista unrated tiene sus propios puntos (se editan en el panel, pestaña *Sin rate*). La pestaña pública `/unrated` los muestra.
+- **Completar niveles sin rate**: desde *Sin rate* puedes marcar como completado a cualquier jugador, con o sin puntos, con puntos propios y con vídeo. También se pueden añadir desde las runs del jugador. Los puntos entran solos en el ranking.
+- **Runs con o sin puntos**: al añadir o editar una run eliges si da puntos o no, y puedes poner puntos propios para esa run (vacío = los del nivel). La ficha del jugador muestra "Sin puntos" cuando no suma. Al aprobar un envío, si escribes 0 puntos la run se registra sin puntos, y si escribes otra cantidad queda como puntos propios de esa run.
+- **Bandeja con niveles sin rate**: al aprobar un envío se puede registrar la run en un nivel de la Demon List o en uno sin rate.
+- **Ajustes del sitio rediseñados**: secciones con icono y explicación en lenguaje sencillo, buscador de ajustes, interruptores Activado/Desactivado, marca de "sin guardar", botón "Volver al valor original", barra fija con Guardar y Descartar, aviso al salir con cambios sin guardar y etiqueta 👑 en lo que solo puede cambiar el owner.
+- **Ayuda en cada pestaña del panel**: una línea que explica para qué sirve la pestaña en la que estás.
+- **Nuevas opciones del owner**: cuántos jugadores y niveles se ven en la portada, mostrar u ocultar los contadores, pedir o no las reglas al entrar, vídeo obligatorio u opcional al enviar, si las runs nuevas dan puntos por defecto, puntos por defecto de un nivel sin rate y mostrar u ocultar fechas y botón de vídeo en las runs.
+
+### Cambiado
+- En el perfil, el porcentaje grande de una run ahora muestra el rango real (por ejemplo, 65–100%). Si la run empezó en 0 se ve solo el final (100%).
+- Ya no se muestran "Sin descripción", "Creador desconocido" ni el guion del creador: si no hay dato, no se escribe nada.
+- Las runs de niveles sin rate aparecen en el perfil con la etiqueta "Sin rate".
+- La vista `player_rankings` y la función `player_set_rank` calculan los puntos con las runs que dan puntos, los puntos propios de cada run y los niveles sin rate.
+- Los nombres de las pestañas del panel llevan icono y la pestaña *Unrated* pasa a llamarse *Sin rate*.
+
+### Arreglado
+- En el móvil ya no aparece el cuadrado azul al tocar botones, filas, pestañas y tarjetas.
+
+### Requiere
+- Ejecutar `supabase/schema.sql` completo (o `supabase/migration-v1.12.0.sql`) en Supabase **antes** de subir el código.
+
 ## v1.11.0
 
 ### Añadido

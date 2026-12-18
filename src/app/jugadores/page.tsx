@@ -87,7 +87,7 @@ export default function PlayersPage() {
             <div className="big-body">
               <h3><PlayerName name={player.username} color={player.name_color} roleLabel={player.role_label} roleColor={player.role_color} verified={player.verified} /></h3>
               <div className="muted big-meta"><CountryLabel code={player.country_code} name={player.country} /><span>{player.completions} completaciones</span></div>
-              {player.description ? <p>{player.description}</p> : <p className="muted">Sin descripción.</p>}
+              {player.description && <p>{player.description}</p>}
             </div>
             <div className="big-points">{fmtPoints(player.points)}<small>PUNTOS</small></div>
           </article>

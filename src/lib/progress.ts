@@ -16,3 +16,9 @@ export function progressError(from: number, to: number): string {
   if (to <= from) return "El porcentaje final debe ser mayor que el inicial.";
   return "";
 }
+
+const plain = (value: number | string | null | undefined): string =>
+  Number(value ?? 0).toLocaleString("es-CO", { maximumFractionDigits: 2 });
+
+export const fmtRange = (from: number | string | null | undefined, to: number | string | null | undefined): string =>
+  Number(from ?? 0) > 0 ? `${plain(from)}–${plain(to)}%` : `${plain(to)}%`;

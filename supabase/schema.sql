@@ -57,7 +57,7 @@ alter table public.demons add column if not exists description text;
 alter table public.demons add column if not exists created_by uuid;
 alter table public.demons add column if not exists difficulty text not null default 'extreme';
 alter table public.demons drop constraint if exists demons_difficulty_check;
-alter table public.demons add constraint demons_difficulty_check check (difficulty in ('easy','medium','insane','extreme'));
+alter table public.demons add constraint demons_difficulty_check check (difficulty in ('easy','medium','hard','insane','extreme'));
 alter table public.demons drop constraint if exists demons_position_key;
 update public.demons d set position = r.rn
 from (select id, row_number() over (partition by difficulty order by position, created_at, id) as rn from public.demons) r
@@ -371,6 +371,20 @@ create table if not exists public.unrated_levels (
   created_at timestamptz not null default now()
 );
 
+alter table public.unrated_levels add column if not exists points numeric(10,2) not null default 0;
+
+alter table public.completions alter column demon_id drop not null;
+alter table public.completions add column if not exists unrated_id uuid references public.unrated_levels(id) on delete cascade;
+alter table public.completions add column if not exists gives_points boolean not null default true;
+alter table public.completions add column if not exists points_override numeric(10,2);
+alter table public.completions drop constraint if exists completions_level_check;
+alter table public.completions add constraint completions_level_check check ((demon_id is not null and unrated_id is null) or (demon_id is null and unrated_id is not null));
+alter table public.completions drop constraint if exists completions_player_unrated_key;
+alter table public.completions add constraint completions_player_unrated_key unique (player_id, unrated_id);
+alter table public.completions drop constraint if exists completions_points_override_check;
+alter table public.completions add constraint completions_points_override_check check (points_override is null or points_override >= 0);
+create index if not exists completions_unrated_status_idx on public.completions(unrated_id,status);
+
 create or replace function public.banner_top_n()
 returns integer language sql stable security definer set search_path = public as $$
   select coalesce((select nullif(value, '')::integer from public.site_settings where key = 'banner_top_n'), 3);
@@ -576,7 +590,7 @@ revoke execute on function public.create_player_for_profile(uuid, text, text) fr
 drop view if exists public.player_rankings;
 create view public.player_rankings as
 select p.id, p.username, p.country, p.country_code, p.avatar_url,
-  (coalesce(p.manual_points,0) + coalesce(sum(d.points),0))::numeric(12,2) as points,
+  (coalesce(p.manual_points,0) + coalesce(sum(case when c.gives_points and (c.demon_id is null or d.is_active) then coalesce(c.points_override, d.points, u.points, 0) else 0 end),0))::numeric(12,2) as points,
   count(c.id)::integer as completions,
   p.name_color, p.description,
   pr.role_label, pr.role_color,
@@ -584,7 +598,8 @@ select p.id, p.username, p.country, p.country_code, p.avatar_url,
   p.banner_url
 from public.players p
 left join public.completions c on c.player_id=p.id and c.status='approved' and c.progress=100
-left join public.demons d on d.id=c.demon_id and d.is_active=true
+left join public.demons d on d.id=c.demon_id
+left join public.unrated_levels u on u.id=c.unrated_id
 left join public.profiles pr on pr.linked_player_id = p.id and not (pr.is_banned and (pr.banned_until is null or pr.banned_until > now()))
 where (p.is_banned=false or (p.ban_until is not null and p.ban_until <= now()))
 group by p.id,p.username,p.country,p.country_code,p.avatar_url,p.manual_points,p.name_color,p.description,pr.role_label,pr.role_color,pr.user_id,p.banner_url
@@ -662,7 +677,7 @@ begin
   if not public.has_perm('add_demons') then raise exception 'No tienes permiso para añadir niveles'; end if;
   perform set_config('dav.bypass', '1', true);
   set constraints public.demons_position_key deferred;
-  v_diff := case when p_difficulty in ('easy','medium','insane','extreme') then p_difficulty else 'extreme' end;
+  v_diff := case when p_difficulty in ('easy','medium','hard','insane','extreme') then p_difficulty else 'extreme' end;
   select coalesce(max(position), 0) into last_position from public.demons where difficulty = v_diff;
   target := least(greatest(coalesce(p_position, last_position + 1), 1), last_position + 1);
   update public.demons set position = position + 1 where difficulty = v_diff and position >= target;
@@ -734,9 +749,10 @@ begin
   if not (public.has_perm('move_rank') or public.has_perm('manage_points')) then
     raise exception 'No tienes permiso para mover jugadores en el ranking';
   end if;
-  select coalesce(sum(d.points), 0) into base_points
+  select coalesce(sum(case when c.gives_points and (c.demon_id is null or d.is_active) then coalesce(c.points_override, d.points, u.points, 0) else 0 end), 0) into base_points
   from public.completions c
-  join public.demons d on d.id = c.demon_id and d.is_active = true
+  left join public.demons d on d.id = c.demon_id
+  left join public.unrated_levels u on u.id = c.unrated_id
   where c.player_id = p_id and c.status = 'approved' and c.progress = 100;
   select count(*) into others from public.player_rankings where id <> p_id;
   wanted := least(greatest(p_rank, 1), others + 1);

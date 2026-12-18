@@ -24,9 +24,10 @@ export function RulesGate() {
     try {
       accepted = localStorage.getItem(KEY) ?? "";
     } catch {}
-    if (accepted !== version) setOpen(true);
+    if (settings.rules_required === "no") setOpen(false);
+    else if (accepted !== version) setOpen(true);
     setReady(true);
-  }, [version]);
+  }, [version, settings.rules_required]);
 
   useEffect(() => {
     const show = () => {

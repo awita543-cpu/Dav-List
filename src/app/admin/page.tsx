@@ -15,9 +15,21 @@ import { OwnerTab } from "./OwnerTab";
 import { SiteTab } from "./Site";
 import { TeamTab } from "./Team";
 import { UnratedTab } from "./Unrated";
-import type { Completion, Ctx, Demon, Player, Ranked, Submission, VideoLinks } from "./types";
+import type { Completion, Ctx, Demon, Player, Ranked, Submission, UnratedLevel, VideoLinks } from "./types";
 
 type Tab = "inbox" | "players" | "demons" | "add" | "team" | "accounts" | "site" | "unrated" | "owner";
+
+const TAB_HELP: Record<Tab, string> = {
+  inbox: "Aquí llegan los récords que envía la gente. Mira el vídeo y pulsa Aprobar o Rechazar.",
+  players: "Aquí ves a todos los jugadores. Pulsa uno para cambiarle foto, país, puntos, runs o banearlo.",
+  demons: "Aquí están los niveles de la Demon List (Extreme, Insane, Hard, Medium y Easy). Pulsa uno para editarlo o ponerle completaciones.",
+  add: "Aquí creas un jugador nuevo o un nivel nuevo.",
+  team: "Aquí eliges quién es administrador y qué puede hacer cada uno.",
+  accounts: "Aquí manejas las cuentas de los jugadores: contraseñas, correos y a qué jugador pertenece cada cuenta.",
+  site: "Aquí cambias cómo se ve y cómo funciona la web: textos, reglas, enlaces y opciones. Nada se guarda hasta que pulses Guardar.",
+  unrated: "Aquí está la lista de niveles sin rate. Puedes ponerles puntos y marcar quién los completó.",
+  owner: "Copia de seguridad, historial de lo que hace el equipo y la zona peligrosa para borrar cosas.",
+};
 
 type Flash = { kind: "ok" | "error"; text: string };
 
@@ -36,6 +48,7 @@ export default function Admin() {
   const [players, setPlayers] = useState<Player[]>([]);
   const [demons, setDemons] = useState<Demon[]>([]);
   const [completions, setCompletions] = useState<Completion[]>([]);
+  const [unrated, setUnrated] = useState<UnratedLevel[]>([]);
   const [rankings, setRankings] = useState<Ranked[]>([]);
   const [videoLinks, setVideoLinks] = useState<Record<string, VideoLinks>>({});
 
@@ -50,22 +63,23 @@ export default function Admin() {
 
   const load = useCallback(async () => {
     if (!db) return;
-    const [subs, pls, dms, cmp, rnk] = await Promise.all([
+    const [subs, pls, dms, cmp, rnk, unr] = await Promise.all([
       db.from("submissions").select("*").order("submitted_at", { ascending: false }),
       db
         .from("players")
         .select("id,username,country,country_code,manual_points,avatar_url,is_banned,ban_until,ban_reason,created_by,name_color,description,lock_avatar,lock_name,banner_url,lock_banner")
         .order("username"),
       db.from("demons").select("id,name,position,creator,points,image_url,is_active,name_color,creator_color,description,difficulty").order("position"),
-      db.from("completions").select("id,player_id,demon_id,progress,progress_from,video_url,status,played_from,played_to"),
+      db.from("completions").select("id,player_id,demon_id,unrated_id,gives_points,points_override,progress,progress_from,video_url,status,played_from,played_to"),
       db
         .from("player_rankings")
         .select("id,username,points,completions")
         .order("points", { ascending: false })
         .order("completions", { ascending: false })
         .order("username", { ascending: true }),
+      db.from("unrated_levels").select("id,name,creator,position,image_url,description,points").order("position").order("created_at"),
     ]);
-    const failed = [subs, pls, dms, cmp, rnk].find((result) => result.error);
+    const failed = [subs, pls, dms, cmp, rnk, unr].find((result) => result.error);
     if (failed?.error) {
       fail(`No se pudieron cargar los datos: ${failed.error.message}. Ejecuta el archivo supabase/schema.sql actualizado en Supabase.`);
       return;
@@ -75,6 +89,7 @@ export default function Admin() {
     setPlayers((pls.data ?? []) as Player[]);
     setDemons((dms.data ?? []) as Demon[]);
     setCompletions((cmp.data ?? []) as Completion[]);
+    setUnrated(((unr.data ?? []) as UnratedLevel[]).map((row) => ({ ...row, points: Number(row.points) })));
     setRankings(((rnk.data ?? []) as Ranked[]).map((row) => ({ ...row, points: Number(row.points) })));
 
     const links: Record<string, VideoLinks> = {};
@@ -162,19 +177,19 @@ export default function Admin() {
     [me, blocked],
   );
   const ctx: Ctx | null = db && session && me && !blocked ? { db, userId: session.user.id, me, can, busy, run, fail } : null;
-  const finished = completions.filter((item) => item.status === "approved" && Number(item.progress) >= 100);
+  const finished = completions.filter((item) => item.status === "approved" && Number(item.progress) >= 100 && item.demon_id);
   const pending = submissions.filter((item) => item.status === "pending").length;
 
   const allTabs: { id: Tab; label: string; show: boolean }[] = [
-    { id: "inbox", label: `Bandeja${pending ? ` (${pending})` : ""}`, show: can("review_submissions") },
-    { id: "players", label: "Jugadores", show: true },
-    { id: "demons", label: "Demons", show: true },
-    { id: "add", label: "Añadir", show: can("add_players") || can("add_demons") },
-    { id: "team", label: "Equipo", show: !!me?.is_owner },
-    { id: "accounts", label: "Cuentas", show: !!me?.is_owner },
-    { id: "site", label: "Sitio", show: can("manage_site") },
-    { id: "unrated", label: "Unrated", show: !!me?.is_owner },
-    { id: "owner", label: "Owner", show: !!me?.is_owner },
+    { id: "inbox", label: `📥 Bandeja${pending ? ` (${pending})` : ""}`, show: can("review_submissions") },
+    { id: "players", label: "👥 Jugadores", show: true },
+    { id: "demons", label: "😈 Demons", show: true },
+    { id: "add", label: "➕ Añadir", show: can("add_players") || can("add_demons") },
+    { id: "team", label: "🛡 Equipo", show: !!me?.is_owner },
+    { id: "accounts", label: "🔑 Cuentas", show: !!me?.is_owner },
+    { id: "site", label: "⚙ Ajustes del sitio", show: can("manage_site") },
+    { id: "unrated", label: "🧩 Sin rate", show: !!me?.is_owner },
+    { id: "owner", label: "👑 Owner", show: !!me?.is_owner },
   ];
   const tabs = allTabs.filter((item) => item.show);
   const activeTab = tabs.some((item) => item.id === tab) ? tab : (tabs[0]?.id ?? "players");
@@ -257,16 +272,18 @@ export default function Admin() {
             ))}
           </div>
 
+          <div className="tab-help"><span>💡</span><span>{TAB_HELP[activeTab]}</span></div>
+
           {activeTab === "inbox" && (
-            <Inbox ctx={ctx} submissions={submissions} players={players} demons={demons} videoLinks={videoLinks} />
+            <Inbox ctx={ctx} submissions={submissions} players={players} demons={demons} unrated={unrated} videoLinks={videoLinks} />
           )}
-          {activeTab === "players" && <PlayersTab ctx={ctx} players={players} rankings={rankings} demons={demons} runs={completions} />}
+          {activeTab === "players" && <PlayersTab ctx={ctx} players={players} rankings={rankings} demons={demons} unrated={unrated} runs={completions} />}
           {activeTab === "demons" && <DemonsTab ctx={ctx} demons={demons} players={players} completions={finished} />}
           {activeTab === "add" && <AddTab ctx={ctx} />}
           {activeTab === "team" && <TeamTab ctx={ctx} session={session} />}
           {activeTab === "accounts" && <AccountsTab ctx={ctx} players={players} session={session} />}
           {activeTab === "site" && <SiteTab ctx={ctx} />}
-          {activeTab === "unrated" && <UnratedTab ctx={ctx} />}
+          {activeTab === "unrated" && <UnratedTab ctx={ctx} levels={unrated} players={players} completions={completions} />}
           {activeTab === "owner" && <OwnerTab ctx={ctx} />}
 
           <div className="top-gap">

@@ -4,27 +4,28 @@ import { useState } from "react";
 import { countryByName } from "@/lib/countries";
 import { banActive } from "@/lib/perms";
 import { embedFor } from "@/lib/embed";
-import { DIFFICULTIES, diffInfo } from "@/lib/difficulty";
+import { DIFFICULTIES, diffInfo, unratedInfo } from "@/lib/difficulty";
 import { fmtPoints, parsePoints, round2 } from "@/lib/points";
 import { fmtPercent, parsePercent, progressError } from "@/lib/progress";
-import type { Ctx, Demon, Player, Submission, VideoLinks } from "./types";
+import type { Ctx, Demon, Player, Submission, UnratedLevel, VideoLinks } from "./types";
 
 type InboxProps = {
   ctx: Ctx;
   submissions: Submission[];
   players: Player[];
   demons: Demon[];
+  unrated: UnratedLevel[];
   videoLinks: Record<string, VideoLinks>;
 };
 
-export function Inbox({ ctx, submissions, players, demons, videoLinks }: InboxProps) {
+export function Inbox({ ctx, submissions, players, demons, unrated, videoLinks }: InboxProps) {
   const [filter, setFilter] = useState<"pending" | "all">("pending");
   const [openId, setOpenId] = useState("");
   const [pointsText, setPointsText] = useState("");
   const [messageText, setMessageText] = useState("");
   const [fromText, setFromText] = useState("0");
   const [toText, setToText] = useState("100");
-  const [demonId, setDemonId] = useState("");
+  const [levelKey, setLevelKey] = useState("");
 
   const sortedDemons = [...demons].sort(
     (a, b) =>
@@ -32,16 +33,25 @@ export function Inbox({ ctx, submissions, players, demons, videoLinks }: InboxPr
       a.position - b.position,
   );
 
+  const levelPoints = (key: string): number => {
+    if (key.startsWith("d:")) return Number(demons.find((entry) => `d:${entry.id}` === key)?.points ?? 0);
+    if (key.startsWith("u:")) return Number(unrated.find((entry) => `u:${entry.id}` === key)?.points ?? 0);
+    return 0;
+  };
+
   const openPanel = (item: Submission, approving = true) => {
-    const demon = demons.find((entry) => entry.name.toLowerCase() === item.demon_name.trim().toLowerCase());
+    const wanted = item.demon_name.trim().toLowerCase();
+    const demon = demons.find((entry) => entry.name.toLowerCase() === wanted);
+    const rest = unrated.find((entry) => entry.name.toLowerCase() === wanted);
+    const key = demon ? `d:${demon.id}` : rest ? `u:${rest.id}` : "";
     const from = Number(item.progress_from ?? 0);
     const to = Number(item.progress_to ?? 100);
     setOpenId(item.id);
-    setPointsText(approving && demon ? String(to >= 100 ? demon.points : 0) : "");
+    setPointsText(approving && key ? String(to >= 100 ? levelPoints(key) : 0) : "");
     setMessageText("");
     setFromText(String(from));
     setToText(String(to));
-    setDemonId(demon?.id ?? "");
+    setLevelKey(key);
   };
   const pending = submissions.filter((item) => item.status === "pending").length;
   const shown = filter === "pending" ? submissions.filter((item) => item.status === "pending") : submissions;
@@ -72,32 +82,41 @@ export function Inbox({ ctx, submissions, players, demons, videoLinks }: InboxPr
         if (error) throw error;
         playerId = data.id as string;
       }
-      const demon = demons.find((entry) => entry.id === demonId);
+      const isDemon = levelKey.startsWith("d:");
+      const level = isDemon ? demons.find((entry) => `d:${entry.id}` === levelKey) : unrated.find((entry) => `u:${entry.id}` === levelKey);
+      const column = isDemon ? "demon_id" : "unrated_id";
       const moment = new Date().toISOString();
-      if (demon) {
-        const existing = await ctx.db.from("completions").select("progress,status").eq("player_id", playerId).eq("demon_id", demon.id).maybeSingle();
+      const full = to >= 100;
+      let counted = false;
+      if (level) {
+        const existing = await ctx.db.from("completions").select("progress,status").eq("player_id", playerId).eq(column, level.id).maybeSingle();
         if (existing.error) throw existing.error;
         const keep = !!existing.data && existing.data.status === "approved" && Number(existing.data.progress) > to;
         if (!keep) {
+          const gives = !full || points > 0;
+          const custom = full && points > 0 && points !== round2(Number(level.points)) ? points : null;
           const completion = await ctx.db.from("completions").upsert(
             {
               player_id: playerId,
-              demon_id: demon.id,
+              [column]: level.id,
               progress: to,
               progress_from: from,
               video_url: item.video_url,
               played_from: item.played_from,
               played_to: item.played_to,
+              gives_points: gives,
+              points_override: custom,
               status: "approved",
               reviewed_at: moment,
               reviewed_by: ctx.userId,
             },
-            { onConflict: "player_id,demon_id" },
+            { onConflict: `player_id,${column}` },
           );
           if (completion.error) throw completion.error;
+          counted = full;
         }
       }
-      const extra = round2(points - (demon && to >= 100 ? Number(demon.points) : 0));
+      const extra = counted ? 0 : points;
       if (extra !== 0) {
         if (!ctx.can("manage_points")) throw new Error("No tienes permiso para dar puntos distintos a los del nivel.");
         const current = await ctx.db.from("players").select("manual_points").eq("id", playerId).single();
@@ -203,12 +222,21 @@ export function Inbox({ ctx, submissions, players, demons, videoLinks }: InboxPr
             {item.status === "pending" && openId === item.id && (
               <div className="review-panel">
                 <label className="field">
-                  <span>Nivel de la lista donde se registra la run</span>
-                  <select value={demonId} onChange={(event) => setDemonId(event.target.value)}>
+                  <span>Nivel donde se registra la run</span>
+                  <select value={levelKey} onChange={(event) => setLevelKey(event.target.value)}>
                     <option value="">Ninguno (solo puntos)</option>
-                    {sortedDemons.map((entry) => (
-                      <option key={entry.id} value={entry.id}>{entry.name} · {diffInfo(entry.difficulty).label}</option>
-                    ))}
+                    <optgroup label="Demon List">
+                      {sortedDemons.map((entry) => (
+                        <option key={entry.id} value={`d:${entry.id}`}>{entry.name} · {diffInfo(entry.difficulty).label}</option>
+                      ))}
+                    </optgroup>
+                    {!!unrated.length && (
+                      <optgroup label="Sin rate (Unrated)">
+                        {unrated.map((entry) => (
+                          <option key={entry.id} value={`u:${entry.id}`}>{entry.name} · {unratedInfo.label}</option>
+                        ))}
+                      </optgroup>
+                    )}
                   </select>
                 </label>
                 <div className="admin-grid">
@@ -229,7 +257,7 @@ export function Inbox({ ctx, submissions, players, demons, videoLinks }: InboxPr
                   <span>Mensaje para el jugador (opcional)</span>
                   <textarea rows={3} maxLength={500} value={messageText} onChange={(event) => setMessageText(event.target.value)} placeholder={`¡Enhorabuena! Tu vídeo ha sido aceptado y has ganado ${pointsText || "X"} puntos.`} />
                 </label>
-                {!demonId && <small className="muted">Sin nivel de la lista: se darán solo los puntos, sin registrar la run.</small>}
+                {!levelKey && <small className="muted">Sin nivel: se darán solo los puntos, sin registrar la run. Con nivel, si escribes 0 puntos la run se registra sin puntos.</small>}
                 <div className="action-row">
                   <button className="primary" disabled={!!ctx.busy || pointsText === ""} onClick={() => approve(item)}>
                     {ctx.busy === item.id ? "Procesando…" : "Confirmar y enviar"}

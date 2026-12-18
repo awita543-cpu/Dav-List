@@ -96,8 +96,8 @@ export default function DemonsPage() {
               {demon.image_url ? <img className="big-thumb" src={demon.image_url} alt="" /> : <span className="big-thumb blank">◆</span>}
               <div className="big-body">
                 <h3><strong style={{ color: safeColor(demon.name_color) }}>{demon.name}</strong><span className="diff-badge" style={{ color: diffInfo(demon.difficulty).color, borderColor: diffInfo(demon.difficulty).color }}>{diffInfo(demon.difficulty).label}</span></h3>
-                <div className="muted big-meta"><span>por <span style={{ color: safeColor(demon.creator_color) }}>{demon.creator || "—"}</span></span></div>
-                {demon.description ? <p>{demon.description}</p> : <p className="muted">Sin descripción.</p>}
+                {demon.creator && <div className="muted big-meta"><span>por <span style={{ color: safeColor(demon.creator_color) }}>{demon.creator}</span></span></div>}
+                {demon.description && <p>{demon.description}</p>}
               </div>
               <div className="big-points">{fmtPoints(demon.points)}<small>PUNTOS</small></div>
             </article>

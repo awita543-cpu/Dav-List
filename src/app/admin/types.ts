@@ -55,6 +55,16 @@ export type Demon = {
   difficulty: string;
 };
 
+export type UnratedLevel = {
+  id: string;
+  name: string;
+  creator: string | null;
+  position: number;
+  image_url: string | null;
+  description: string | null;
+  points: number;
+};
+
 export type VideoLinks = { play: string; download: string };
 
 export type Ranked = { id: string; username: string; points: number; completions: number };
@@ -62,7 +72,10 @@ export type Ranked = { id: string; username: string; points: number; completions
 export type Completion = {
   id: string;
   player_id: string;
-  demon_id: string;
+  demon_id: string | null;
+  unrated_id: string | null;
+  gives_points: boolean;
+  points_override: number | null;
   progress: number;
   progress_from: number;
   video_url: string | null;

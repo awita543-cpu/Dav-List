@@ -59,7 +59,7 @@ export function DemonsTab({ ctx, demons, players, completions }: DemonsTabProps)
         {!visible.length && <div className="empty panel">No hay niveles.</div>}
       </div>
       <p className="muted help">
-        Cada lista (Extreme, Insane, Medium, Easy) tiene su propio Top 1. Al mover un nivel de puesto, los demás de esa misma lista suben o bajan solos. Cambiar los puntos de un nivel recalcula a todos sus
+        Cada lista (Extreme, Insane, Hard, Medium, Easy) tiene su propio Top 1. Al mover un nivel de puesto, los demás de esa misma lista suben o bajan solos. Cambiar los puntos de un nivel recalcula a todos sus
         completadores.
       </p>
     </section>

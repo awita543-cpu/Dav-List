@@ -11,11 +11,11 @@ import { uploadImage } from "@/lib/images";
 import { banActive, banText, safeColor } from "@/lib/perms";
 import { fmtPoints, parsePoints, round2 } from "@/lib/points";
 import { PlayerRuns } from "./Runs";
-import type { Completion, Ctx, Demon, Player, Ranked } from "./types";
+import type { Completion, Ctx, Demon, Player, Ranked, UnratedLevel } from "./types";
 
-type PlayersTabProps = { ctx: Ctx; players: Player[]; rankings: Ranked[]; demons: Demon[]; runs: Completion[] };
+type PlayersTabProps = { ctx: Ctx; players: Player[]; rankings: Ranked[]; demons: Demon[]; unrated: UnratedLevel[]; runs: Completion[] };
 
-export function PlayersTab({ ctx, players, rankings, demons, runs }: PlayersTabProps) {
+export function PlayersTab({ ctx, players, rankings, demons, unrated, runs }: PlayersTabProps) {
   const [query, setQuery] = useState("");
   const rankMap = useMemo(
     () => new Map(rankings.map((entry, index) => [entry.id, { rank: index + 1, points: entry.points }])),
@@ -53,6 +53,7 @@ export function PlayersTab({ ctx, players, rankings, demons, runs }: PlayersTabP
               rank={info?.rank ?? null}
               points={info?.points ?? null}
               demons={demons}
+              unrated={unrated}
               runs={runs}
             />
           );
@@ -67,9 +68,9 @@ export function PlayersTab({ ctx, players, rankings, demons, runs }: PlayersTabP
   );
 }
 
-type PlayerCardProps = { ctx: Ctx; player: Player; rank: number | null; points: number | null; demons: Demon[]; runs: Completion[] };
+type PlayerCardProps = { ctx: Ctx; player: Player; rank: number | null; points: number | null; demons: Demon[]; unrated: UnratedLevel[]; runs: Completion[] };
 
-function PlayerCard({ ctx, player, rank, points, demons, runs }: PlayerCardProps) {
+function PlayerCard({ ctx, player, rank, points, demons, unrated, runs }: PlayerCardProps) {
   const initialCode = player.country_code ?? countryByName(player.country)?.code ?? "";
   const [open, setOpen] = useState(false);
   const [name, setName] = useState(player.username);
@@ -317,7 +318,7 @@ function PlayerCard({ ctx, player, rank, points, demons, runs }: PlayerCardProps
             </>
           )}
 
-          <PlayerRuns ctx={ctx} player={player} demons={demons} runs={runs} />
+          <PlayerRuns ctx={ctx} player={player} demons={demons} unrated={unrated} runs={runs} />
 
           {(ctx.can("ban_players") || canPoints || ctx.can("delete_players")) && <h4>Zona de control</h4>}
           {ctx.can("ban_players") && (

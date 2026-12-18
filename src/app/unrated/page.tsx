@@ -2,9 +2,10 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { fmtPoints } from "@/lib/points";
 import { supabase } from "@/lib/supabase";
 
-type Level = { id: string; name: string; creator: string | null; image_url: string | null; description: string | null };
+type Level = { id: string; name: string; creator: string | null; image_url: string | null; description: string | null; points: number };
 
 export default function UnratedPage() {
   const [levels, setLevels] = useState<Level[]>([]);
@@ -17,7 +18,7 @@ export default function UnratedPage() {
     }
     supabase
       .from("unrated_levels")
-      .select("id,name,creator,image_url,description")
+      .select("id,name,creator,image_url,description,points")
       .order("position")
       .then(({ data }) => {
         setLevels((data ?? []) as Level[]);
@@ -42,9 +43,10 @@ export default function UnratedPage() {
             {level.image_url ? <img className="big-thumb" src={level.image_url} alt="" /> : <span className="big-avatar blank">◆</span>}
             <div className="big-body">
               <h3>{level.name}</h3>
-              <div className="muted big-meta"><span>{level.creator || "Creador desconocido"}</span></div>
-              {level.description ? <p>{level.description}</p> : <p className="muted">Sin descripción.</p>}
+              {level.creator && <div className="muted big-meta"><span>{level.creator}</span></div>}
+              {level.description && <p>{level.description}</p>}
             </div>
+            {Number(level.points) > 0 && <div className="big-points">{fmtPoints(level.points)}<small>PUNTOS</small></div>}
           </article>
         ))}
         {!loading && !levels.length && <div className="empty panel">Todavía no hay niveles unrated.</div>}

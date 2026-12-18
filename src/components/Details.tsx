@@ -5,11 +5,12 @@ import { CountryLabel } from "@/components/Flag";
 import { Modal } from "@/components/Modal";
 import { PlayerName } from "@/components/PlayerName";
 import { bannerStyle } from "@/lib/banner";
-import { DIFFICULTIES, diffInfo } from "@/lib/difficulty";
+import { DIFFICULTIES, diffInfo, unratedInfo } from "@/lib/difficulty";
 import { safeColor } from "@/lib/perms";
 import { medalClass } from "@/lib/podium";
-import { fmtPercent } from "@/lib/progress";
+import { fmtRange } from "@/lib/progress";
 import { fmtPoints } from "@/lib/points";
+import { useSiteSettings } from "@/lib/site";
 import { supabase } from "@/lib/supabase";
 
 export type PlayerInfo = {
@@ -53,8 +54,18 @@ type RunDemon = {
   is_active: boolean;
 };
 
+type RunUnrated = {
+  id: string;
+  name: string;
+  points: number;
+  image_url: string | null;
+};
+
 type Run = {
   id: string;
+  gives_points: boolean;
+  points_override: number | null;
+  unrated: RunUnrated | null;
   progress: number;
   progress_from: number;
   video_url: string | null;
@@ -63,7 +74,10 @@ type Run = {
   demon: RunDemon | null;
 };
 
-const order = (value?: string | null) => DIFFICULTIES.findIndex((item) => item.value === value);
+const order = (value?: string | null) => {
+  const index = DIFFICULTIES.findIndex((item) => item.value === value);
+  return index < 0 ? DIFFICULTIES.length : index;
+};
 const day = (value: string) => new Date(`${value}T00:00:00`).toLocaleDateString("es-CO");
 
 function useKept<T>(value: T | null): T | null {
@@ -74,26 +88,33 @@ function useKept<T>(value: T | null): T | null {
   return value ?? kept;
 }
 
-function RunRow({ run, demon }: { run: Run; demon: RunDemon }) {
+function RunRow({ run, showDates, showVideos }: { run: Run; showDates: boolean; showVideos: boolean }) {
+  const demon = run.demon;
+  const level = demon ?? run.unrated;
+  if (!level) return null;
+  const badge = demon ? diffInfo(demon.difficulty) : unratedInfo;
   const from = Number(run.progress_from);
   const to = Number(run.progress);
-  const link = run.video_url && /^https?:\/\//i.test(run.video_url) ? run.video_url : null;
-  const dates = run.played_from || run.played_to;
+  const link = showVideos && run.video_url && /^https?:\/\//i.test(run.video_url) ? run.video_url : null;
+  const dates = showDates && (run.played_from || run.played_to);
+  const worth = Number(run.points_override ?? level.points);
+  const nameColor = demon ? safeColor(demon.name_color) : undefined;
   return (
-    <li className={`run-row${demon.image_url ? " has-banner" : ""}`} style={bannerStyle(demon.image_url)}>
-      {demon.image_url ? <img className="run-thumb" src={demon.image_url} alt="" /> : <span className="run-thumb blank">◆</span>}
+    <li className={`run-row${level.image_url ? " has-banner" : ""}`} style={bannerStyle(level.image_url)}>
+      {level.image_url ? <img className="run-thumb" src={level.image_url} alt="" /> : <span className="run-thumb blank">◆</span>}
       <div className="run-info">
         <div className="run-title">
-          <strong style={{ color: safeColor(demon.name_color) }}>{demon.name}</strong>
-          <span className="diff-badge" style={{ color: diffInfo(demon.difficulty).color, borderColor: diffInfo(demon.difficulty).color }}>
-            {diffInfo(demon.difficulty).label}
+          <strong style={{ color: nameColor }}>{level.name}</strong>
+          <span className="diff-badge" style={{ color: badge.color, borderColor: badge.color }}>
+            {badge.label}
           </span>
         </div>
         <div className="run-bar" aria-hidden="true">
           <span style={{ left: `${from}%`, width: `${Math.max(to - from, 1)}%` }} />
         </div>
         <div className="run-meta-line">
-          {to >= 100 && <span>+{fmtPoints(demon.points)} pts</span>}
+          {to >= 100 && run.gives_points && worth > 0 && <span>+{fmtPoints(worth)} pts</span>}
+          {to >= 100 && !run.gives_points && <span>Sin puntos</span>}
           {dates && (
             <span>
               {run.played_from ? day(run.played_from) : ""}
@@ -109,10 +130,7 @@ function RunRow({ run, demon }: { run: Run; demon: RunDemon }) {
         </div>
       </div>
       <div className="run-best">
-        <strong>{fmtPercent(to)}</strong>
-        <small>
-          de {fmtPercent(from)} a {fmtPercent(to)}
-        </small>
+        <strong>{fmtRange(from, to)}</strong>
       </div>
     </li>
   );
@@ -120,6 +138,7 @@ function RunRow({ run, demon }: { run: Run; demon: RunDemon }) {
 
 export function PlayerDetail({ player, onClose }: { player: PlayerInfo | null; onClose: () => void }) {
   const shown = useKept(player);
+  const settings = useSiteSettings();
   const [runs, setRuns] = useState<Run[] | null>(null);
   const id = player?.id;
 
@@ -129,12 +148,12 @@ export function PlayerDetail({ player, onClose }: { player: PlayerInfo | null; o
     setRuns(null);
     supabase
       .from("completions")
-      .select("id,progress,progress_from,video_url,played_from,played_to,demon:demons(id,name,points,image_url,name_color,difficulty,position,is_active)")
+      .select("id,progress,progress_from,video_url,played_from,played_to,gives_points,points_override,demon:demons(id,name,points,image_url,name_color,difficulty,position,is_active),unrated:unrated_levels(id,name,points,image_url)")
       .eq("player_id", id)
       .eq("status", "approved")
       .then(({ data }) => {
         if (!alive) return;
-        const rows = ((data ?? []) as unknown as Run[]).filter((row) => row.demon && row.demon.is_active);
+        const rows = ((data ?? []) as unknown as Run[]).filter((row) => row.unrated || (row.demon && row.demon.is_active));
         rows.sort(
           (a, b) =>
             Number(b.progress) - Number(a.progress) ||
@@ -184,14 +203,18 @@ export function PlayerDetail({ player, onClose }: { player: PlayerInfo | null; o
                 <strong>{shown.completions ?? (runs ? runs.filter((row) => Number(row.progress) >= 100).length : "—")}</strong>
               </div>
             </div>
-            <h4>Descripción</h4>
-            {shown.description ? <p className="detail-text">{shown.description}</p> : <p className="muted">Sin descripción.</p>}
+            {shown.description && (
+              <>
+                <h4>Descripción</h4>
+                <p className="detail-text">{shown.description}</p>
+              </>
+            )}
             <h4>Mejores runs{runs ? ` (${runs.length})` : ""}</h4>
             {runs === null ? (
               <div className="empty">Cargando…</div>
             ) : runs.length ? (
               <ul className="run-list">
-                {runs.map((run) => (run.demon ? <RunRow key={run.id} run={run} demon={run.demon} /> : null))}
+                {runs.map((run) => <RunRow key={run.id} run={run} showDates={settings.show_run_dates !== "no"} showVideos={settings.show_run_videos !== "no"} />)}
               </ul>
             ) : (
               <div className="empty">Todavía no tiene runs registradas.</div>
@@ -222,9 +245,11 @@ export function DemonDetail({ demon, onClose }: { demon: DemonInfo | null; onClo
               </span>
               <h2 style={{ color: safeColor(shown.name_color) }}>{shown.name}</h2>
               <div className="muted big-meta">
-                <span>
-                  por <span style={{ color: safeColor(shown.creator_color) }}>{shown.creator || "—"}</span>
-                </span>
+                {shown.creator && (
+                  <span>
+                    por <span style={{ color: safeColor(shown.creator_color) }}>{shown.creator}</span>
+                  </span>
+                )}
               </div>
             </div>
             <div className="detail-stats">
@@ -241,8 +266,12 @@ export function DemonDetail({ demon, onClose }: { demon: DemonInfo | null; onClo
                 <strong>{info.label}</strong>
               </div>
             </div>
-            <h4>Descripción</h4>
-            {shown.description ? <p className="detail-text">{shown.description}</p> : <p className="muted">Sin descripción.</p>}
+            {shown.description && (
+              <>
+                <h4>Descripción</h4>
+                <p className="detail-text">{shown.description}</p>
+              </>
+            )}
           </div>
         </div>
       )}
