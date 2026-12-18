@@ -1,0 +1,98 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useMemo, useState } from "react";
+import { DIFFICULTIES, diffInfo, isDifficulty } from "@/lib/difficulty";
+import { safeColor } from "@/lib/perms";
+import { supabase } from "@/lib/supabase";
+
+type Demon = {
+  id: string;
+  position: number;
+  name: string;
+  creator: string | null;
+  points: number;
+  image_url: string | null;
+  name_color: string | null;
+  creator_color: string | null;
+  description: string | null;
+  difficulty: string;
+};
+
+const PAGE = 20;
+
+export default function DemonsPage() {
+  const [demons, setDemons] = useState<Demon[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [query, setQuery] = useState("");
+  const [shown, setShown] = useState(PAGE);
+  const [tab, setTab] = useState("extreme");
+
+  useEffect(() => {
+    const wanted = new URLSearchParams(window.location.search).get("d");
+    if (isDifficulty(wanted)) setTab(wanted);
+  }, []);
+
+  useEffect(() => {
+    if (!supabase) {
+      setLoading(false);
+      return;
+    }
+    supabase
+      .from("demons")
+      .select("id,position,name,creator,points,image_url,name_color,creator_color,description,difficulty")
+      .eq("is_active", true)
+      .order("position")
+      .then(({ data, error: failure }) => {
+        if (failure) setError("No se pudo cargar la lista.");
+        setDemons((data ?? []) as Demon[]);
+        setLoading(false);
+      });
+  }, []);
+
+  const filtered = useMemo(() => {
+    const text = query.trim().toLowerCase();
+    const list = demons.filter((demon) => demon.difficulty === tab);
+    return text ? list.filter((demon) => `${demon.name} ${demon.creator ?? ""}`.toLowerCase().includes(text)) : list;
+  }, [demons, query, tab]);
+
+  return (
+    <main className="shell">
+      <header className="topbar">
+        <Link href="/" className="brand">DAV<span>.</span>LIST<div className="kicker">INDEPENDENT GD RANKINGS</div></Link>
+        <nav className="nav"><Link href="/">← Inicio</Link><Link href="/jugadores">Jugadores</Link></nav>
+      </header>
+      <section className="hero">
+        <div className="eyebrow">DEMON LIST COMPLETA</div>
+        <h1>TODOS LOS <span style={{ color: "var(--accent)" }}>DEMONS.</span></h1>
+      </section>
+      <div className="tabs">
+        {DIFFICULTIES.map((item) => (
+          <button type="button" key={item.value} className={`tab${tab === item.value ? " on" : ""}`} onClick={() => { setTab(item.value); setShown(PAGE); }}>
+            {item.label} ({demons.filter((demon) => demon.difficulty === item.value).length})
+          </button>
+        ))}
+      </div>
+      <div className="field"><input placeholder="Buscar nivel o creador…" value={query} onChange={(e) => { setQuery(e.target.value); setShown(PAGE); }} /></div>
+      {error && <div className="notice">{error}</div>}
+      <div className="big-list">
+        {loading ? <div className="empty panel">Cargando…</div> : filtered.slice(0, shown).map((demon, index) => (
+          <article className="big-card demon" key={demon.id}>
+            <span className="big-rank">#{String(index + 1).padStart(2, "0")}</span>
+            {demon.image_url ? <img className="big-thumb" src={demon.image_url} alt="" /> : <span className="big-thumb blank">◆</span>}
+            <div className="big-body">
+              <h3><strong style={{ color: safeColor(demon.name_color) }}>{demon.name}</strong><span className="diff-badge" style={{ color: diffInfo(demon.difficulty).color, borderColor: diffInfo(demon.difficulty).color }}>{diffInfo(demon.difficulty).label}</span></h3>
+              <div className="muted big-meta"><span>por <span style={{ color: safeColor(demon.creator_color) }}>{demon.creator || "—"}</span></span></div>
+              {demon.description ? <p>{demon.description}</p> : <p className="muted">Sin descripción.</p>}
+            </div>
+            <div className="big-points">{Number(demon.points).toLocaleString("es-CO")}<small>PUNTOS</small></div>
+          </article>
+        ))}
+        {!loading && !filtered.length && <div className="empty panel">No hay niveles en esta lista.</div>}
+      </div>
+      {filtered.length > shown && <div className="more-row"><button className="more-btn" onClick={() => setShown(shown + PAGE)}>Mostrar más ({filtered.length - shown} restantes)</button></div>}
+      <footer className="footer"><span>DAV LIST · COMMUNITY RANKINGS</span><span>NOT AFFILIATED WITH POINTERCRATE</span></footer>
+    </main>
+  );
+}

@@ -1,0 +1,282 @@
+"use client";
+
+import Link from "next/link";
+import { FormEvent, useCallback, useEffect, useState } from "react";
+import type { Session } from "@supabase/supabase-js";
+import { errorMessage } from "@/lib/format";
+import { banActive, banText, safeColor, type PermKey, type StaffMe } from "@/lib/perms";
+import { supabase } from "@/lib/supabase";
+import { AccountsTab } from "./Accounts";
+import { AddTab } from "./AddTab";
+import { DemonsTab } from "./Demons";
+import { Inbox } from "./Inbox";
+import { PlayersTab } from "./Players";
+import { SiteTab } from "./Site";
+import { TeamTab } from "./Team";
+import type { Completion, Ctx, Demon, Player, Ranked, Submission, VideoLinks } from "./types";
+
+type Tab = "inbox" | "players" | "demons" | "add" | "team" | "accounts" | "site";
+
+type Flash = { kind: "ok" | "error"; text: string };
+
+export default function Admin() {
+  const db = supabase;
+  const [session, setSession] = useState<Session | null>(null);
+  const [me, setMe] = useState<StaffMe | null>(null);
+  const [checking, setChecking] = useState(true);
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [loginError, setLoginError] = useState("");
+  const [tab, setTab] = useState<Tab>("inbox");
+  const [busy, setBusy] = useState("");
+  const [flash, setFlash] = useState<Flash | null>(null);
+  const [submissions, setSubmissions] = useState<Submission[]>([]);
+  const [players, setPlayers] = useState<Player[]>([]);
+  const [demons, setDemons] = useState<Demon[]>([]);
+  const [completions, setCompletions] = useState<Completion[]>([]);
+  const [rankings, setRankings] = useState<Ranked[]>([]);
+  const [videoLinks, setVideoLinks] = useState<Record<string, VideoLinks>>({});
+
+  const ok = useCallback((text: string) => setFlash({ kind: "ok", text }), []);
+  const fail = useCallback((text: string) => setFlash({ kind: "error", text }), []);
+
+  useEffect(() => {
+    if (!flash) return;
+    const timer = setTimeout(() => setFlash(null), 6000);
+    return () => clearTimeout(timer);
+  }, [flash]);
+
+  const load = useCallback(async () => {
+    if (!db) return;
+    const [subs, pls, dms, cmp, rnk] = await Promise.all([
+      db.from("submissions").select("*").order("submitted_at", { ascending: false }),
+      db
+        .from("players")
+        .select("id,username,country,country_code,manual_points,avatar_url,is_banned,ban_until,ban_reason,created_by,name_color,description,lock_avatar,lock_name")
+        .order("username"),
+      db.from("demons").select("id,name,position,creator,points,image_url,is_active,name_color,creator_color,description,difficulty").order("position"),
+      db.from("completions").select("player_id,demon_id").eq("status", "approved"),
+      db
+        .from("player_rankings")
+        .select("id,username,points,completions")
+        .order("points", { ascending: false })
+        .order("completions", { ascending: false })
+        .order("username", { ascending: true }),
+    ]);
+    const failed = [subs, pls, dms, cmp, rnk].find((result) => result.error);
+    if (failed?.error) {
+      fail(`No se pudieron cargar los datos: ${failed.error.message}. Ejecuta el archivo supabase/schema.sql actualizado en Supabase.`);
+      return;
+    }
+    const submissionRows = (subs.data ?? []) as Submission[];
+    setSubmissions(submissionRows);
+    setPlayers((pls.data ?? []) as Player[]);
+    setDemons((dms.data ?? []) as Demon[]);
+    setCompletions((cmp.data ?? []) as Completion[]);
+    setRankings(((rnk.data ?? []) as Ranked[]).map((row) => ({ ...row, points: Number(row.points) })));
+
+    const links: Record<string, VideoLinks> = {};
+    await Promise.all(
+      submissionRows
+        .filter((item) => item.video_path)
+        .map(async (item) => {
+          const path = item.video_path as string;
+          const extension = path.split(".").pop() || "mp4";
+          const fileName = `${item.player_name}-${item.demon_name}.${extension}`.replace(/[^a-zA-Z0-9._-]/g, "_");
+          const [play, download] = await Promise.all([
+            db.storage.from("dav-media").createSignedUrl(path, 7200),
+            db.storage.from("dav-media").createSignedUrl(path, 7200, { download: fileName }),
+          ]);
+          if (play.data?.signedUrl && download.data?.signedUrl) {
+            links[item.id] = { play: play.data.signedUrl, download: download.data.signedUrl };
+          }
+        }),
+    );
+    setVideoLinks(links);
+  }, [db, fail]);
+
+  useEffect(() => {
+    if (!db) {
+      setChecking(false);
+      return;
+    }
+    db.auth.getSession().then(({ data }) => setSession(data.session));
+    const {
+      data: { subscription },
+    } = db.auth.onAuthStateChange((_event, next) => setSession(next));
+    return () => subscription.unsubscribe();
+  }, []);
+
+  useEffect(() => {
+    async function verify() {
+      if (!db || !session) {
+        setMe(null);
+        setChecking(false);
+        return;
+      }
+      const { data, error } = await db
+        .from("staff")
+        .select("user_id,is_owner,email,display_name,role_label,role_color,permissions,is_banned,banned_until,ban_reason")
+        .eq("user_id", session.user.id)
+        .maybeSingle();
+      const row = !error && data ? ({ ...data, permissions: data.permissions ?? {} } as StaffMe) : null;
+      setMe(row);
+      setChecking(false);
+      if (row && (row.is_owner || !banActive(row))) await load();
+    }
+    verify();
+  }, [db, session, load]);
+
+  const run = useCallback(
+    async (key: string, job: () => Promise<string | void>) => {
+      setBusy(key);
+      try {
+        const text = await job();
+        await load();
+        if (text) ok(text);
+      } catch (error) {
+        fail(errorMessage(error));
+      } finally {
+        setBusy("");
+      }
+    },
+    [load, ok, fail],
+  );
+
+  async function login(event: FormEvent) {
+    event.preventDefault();
+    setLoginError("");
+    if (!db) return;
+    const { error } = await db.auth.signInWithPassword({ email, password });
+    if (error) setLoginError(error.message);
+  }
+
+  const blocked = !!me && !me.is_owner && banActive(me);
+  const can = useCallback(
+    (key: PermKey) => !!me && !blocked && (me.is_owner || me.permissions[key] === true),
+    [me, blocked],
+  );
+  const ctx: Ctx | null = db && session && me && !blocked ? { db, userId: session.user.id, me, can, busy, run, fail } : null;
+  const pending = submissions.filter((item) => item.status === "pending").length;
+
+  const allTabs: { id: Tab; label: string; show: boolean }[] = [
+    { id: "inbox", label: `Bandeja${pending ? ` (${pending})` : ""}`, show: can("review_submissions") },
+    { id: "players", label: "Jugadores", show: true },
+    { id: "demons", label: "Demons", show: true },
+    { id: "add", label: "Añadir", show: can("add_players") || can("add_demons") },
+    { id: "team", label: "Equipo", show: !!me?.is_owner },
+    { id: "accounts", label: "Cuentas", show: !!me?.is_owner },
+    { id: "site", label: "Sitio", show: can("manage_site") },
+  ];
+  const tabs = allTabs.filter((item) => item.show);
+  const activeTab = tabs.some((item) => item.id === tab) ? tab : (tabs[0]?.id ?? "players");
+
+  return (
+    <main className="shell">
+      <header className="topbar">
+        <Link href="/" className="brand">
+          DAV<span>.</span>LIST
+          <div className="kicker">ADMINISTRATION</div>
+        </Link>
+        <nav className="nav">
+          <Link href="/">← Página pública</Link>
+        </nav>
+      </header>
+
+      <section className="hero">
+        <div className="eyebrow">PRIVATE CONTROL PANEL</div>
+        <h1>
+          ADMIN<span style={{ color: "var(--accent)" }}>ISTRACIÓN.</span>
+        </h1>
+        <p>Revisa récords y administra jugadores, niveles, fotos, países y puntos desde un solo lugar. Lo que puedes hacer depende de los permisos de tu cuenta.</p>
+      </section>
+
+      {!db ? (
+        <div className="notice">Configura Supabase primero.</div>
+      ) : !session ? (
+        <div className="form-card" style={{ maxWidth: 430 }}>
+          <h3>Acceso de administradores</h3>
+          <form onSubmit={login}>
+            <div className="field">
+              <label>CORREO</label>
+              <input type="email" value={email} onChange={(event) => setEmail(event.target.value)} required />
+            </div>
+            <div className="field">
+              <label>CONTRASEÑA</label>
+              <input type="password" value={password} onChange={(event) => setPassword(event.target.value)} required />
+            </div>
+            <button className="primary">Iniciar sesión</button>
+            {loginError && <div className="error">{loginError}</div>}
+          </form>
+        </div>
+      ) : checking ? (
+        <div className="notice">Verificando permisos…</div>
+      ) : blocked && me ? (
+        <div className="ban-screen">
+          <h3>⛔ Has sido baneado por el owner</h3>
+          <p>
+            Tu acceso como <strong>{me.role_label}</strong> está suspendido {banText(me)}.
+          </p>
+          <p className="muted">No tienes ningún permiso mientras dure el baneo.</p>
+          <button className="secondary" onClick={() => db.auth.signOut()}>
+            Cerrar sesión
+          </button>
+        </div>
+      ) : !me || !ctx ? (
+        <div className="error">
+          Esta cuenta no está autorizada como administradora.{" "}
+          <button className="secondary" onClick={() => db.auth.signOut()}>
+            Cerrar sesión
+          </button>
+        </div>
+      ) : (
+        <>
+          <div className="notice">
+            Sesión: {session?.user.email} ·{" "}
+            <strong style={{ color: safeColor(me.role_color) }}>{me.is_owner ? "👑 " : ""}{me.role_label}</strong>
+          </div>
+          <div className="tabs" role="tablist">
+            {tabs.map((item) => (
+              <button
+                key={item.id}
+                role="tab"
+                aria-selected={activeTab === item.id}
+                className={`tab${activeTab === item.id ? " on" : ""}`}
+                onClick={() => setTab(item.id)}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
+
+          {activeTab === "inbox" && (
+            <Inbox ctx={ctx} submissions={submissions} players={players} demons={demons} videoLinks={videoLinks} />
+          )}
+          {activeTab === "players" && <PlayersTab ctx={ctx} players={players} rankings={rankings} />}
+          {activeTab === "demons" && <DemonsTab ctx={ctx} demons={demons} players={players} completions={completions} />}
+          {activeTab === "add" && <AddTab ctx={ctx} />}
+          {activeTab === "team" && <TeamTab ctx={ctx} session={session} />}
+          {activeTab === "accounts" && <AccountsTab ctx={ctx} players={players} session={session} />}
+          {activeTab === "site" && <SiteTab ctx={ctx} />}
+
+          <div className="top-gap">
+            <button className="secondary" onClick={() => db.auth.signOut()}>
+              Cerrar sesión
+            </button>
+          </div>
+        </>
+      )}
+
+      {flash && (
+        <div className={`toast ${flash.kind}`} role="status" onClick={() => setFlash(null)}>
+          {flash.text}
+        </div>
+      )}
+
+      <footer className="footer">
+        <span>DAV LIST · ADMIN</span>
+        <span>STAFF ACCESS ONLY</span>
+      </footer>
+    </main>
+  );
+}
