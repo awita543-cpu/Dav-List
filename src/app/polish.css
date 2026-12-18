@@ -70,7 +70,7 @@ html[data-anim=off] *,html[data-anim=off] *::before,html[data-anim=off] *::after
   .secondary:hover:not(:disabled),.more-btn:hover{border-color:var(--accent-line);background:var(--accent-bg)}
 }
 .player-cell img,.demon-thumb{transition:transform .3s var(--ease)}
-.fx-host{position:relative;overflow:hidden}
+.tab,.nav a,.nav button,.more-btn,.theme-tile,.seg button,button.primary,button.secondary,button.danger-btn,.qp-chip{position:relative;overflow:hidden}
 .fx-ripple{position:absolute;border-radius:50%;background:color-mix(in srgb,var(--accent) 55%,#fff);opacity:.4;transform:scale(0);animation:ripple .6s ease-out forwards;pointer-events:none}
 .settings-fab{box-shadow:0 8px 26px #0009,0 0 0 4px color-mix(in srgb,var(--accent) 12%,transparent)}
 html[data-anim=full] .medal{animation:float 3.2s ease-in-out infinite}

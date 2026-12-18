@@ -34,7 +34,6 @@ export function UiEffects() {
           dot.style.width = dot.style.height = `${size}px`;
           dot.style.left = `${event.clientX - rect.left - size / 2}px`;
           dot.style.top = `${event.clientY - rect.top - size / 2}px`;
-          host.classList.add("fx-host");
           host.appendChild(dot);
           setTimeout(() => dot.remove(), 650);
         }
