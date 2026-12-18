@@ -6,6 +6,8 @@ import { DemonDetail, type DemonInfo } from "@/components/Details";
 import { DIFFICULTIES, diffInfo, isDifficulty } from "@/lib/difficulty";
 import { fmtPoints } from "@/lib/points";
 import { safeColor } from "@/lib/perms";
+import { rowClass } from "@/lib/podium";
+import { useSiteSettings } from "@/lib/site";
 import { supabase } from "@/lib/supabase";
 
 type Demon = {
@@ -24,6 +26,8 @@ type Demon = {
 const PAGE = 20;
 
 export default function DemonsPage() {
+  const settings = useSiteSettings();
+  const podiumOn = settings.demon_podium !== "no";
   const [demons, setDemons] = useState<Demon[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -86,14 +90,17 @@ export default function DemonsPage() {
           const rank = positions.get(demon.id) ?? 0;
           return (
             <article
-              className="big-card demon clickable"
+              className={`big-card demon ${podiumOn ? rowClass(rank) : "clickable"}`}
               key={demon.id}
               tabIndex={0}
               onClick={() => setOpen({ ...demon, rank })}
               onKeyDown={(event) => { if (event.key === "Enter") setOpen({ ...demon, rank }); }}
             >
               <span className="big-rank">#{String(rank).padStart(2, "0")}</span>
-              {demon.image_url ? <img className="big-thumb" src={demon.image_url} alt="" /> : <span className="big-thumb blank">◆</span>}
+              <div className="avatar-wrap">
+                {demon.image_url ? <img className="big-thumb" src={demon.image_url} alt="" /> : <span className="big-thumb blank">◆</span>}
+                {podiumOn && rank <= 3 && <span className="medal">{rank}</span>}
+              </div>
               <div className="big-body">
                 <h3><strong style={{ color: safeColor(demon.name_color) }}>{demon.name}</strong><span className="diff-badge" style={{ color: diffInfo(demon.difficulty).color, borderColor: diffInfo(demon.difficulty).color }}>{diffInfo(demon.difficulty).label}</span></h3>
                 {demon.creator && <div className="muted big-meta"><span>por <span style={{ color: safeColor(demon.creator_color) }}>{demon.creator}</span></span></div>}

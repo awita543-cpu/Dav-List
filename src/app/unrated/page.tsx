@@ -1,14 +1,18 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { fmtPoints } from "@/lib/points";
+import { rowClass } from "@/lib/podium";
+import { useSiteSettings } from "@/lib/site";
 import { supabase } from "@/lib/supabase";
+import { sortUnrated } from "@/lib/unrated";
 
-type Level = { id: string; name: string; creator: string | null; image_url: string | null; description: string | null; points: number };
+type Level = { position: number; id: string; name: string; creator: string | null; image_url: string | null; description: string | null; points: number };
 
 export default function UnratedPage() {
-  const [levels, setLevels] = useState<Level[]>([]);
+  const settings = useSiteSettings();
+  const [raw, setRaw] = useState<Level[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -18,13 +22,16 @@ export default function UnratedPage() {
     }
     supabase
       .from("unrated_levels")
-      .select("id,name,creator,image_url,description,points")
+      .select("id,name,creator,image_url,description,points,position")
       .order("position")
       .then(({ data }) => {
-        setLevels((data ?? []) as Level[]);
+        setRaw((data ?? []).map((row) => ({ ...(row as Level), position: Number((row as { position?: number }).position ?? 0) })) as Level[]);
         setLoading(false);
       });
   }, []);
+
+  const levels = useMemo(() => sortUnrated(raw, settings.unrated_sort), [raw, settings.unrated_sort]);
+  const podiumOn = settings.unrated_podium !== "no";
 
   return (
     <main className="shell">
@@ -37,18 +44,24 @@ export default function UnratedPage() {
         <h1>LISTA <span style={{ color: "var(--accent)" }}>UNRATED.</span></h1>
       </section>
       <div className="big-list">
-        {loading ? <div className="empty panel">Cargando…</div> : levels.map((level, index) => (
-          <article className="big-card" key={level.id}>
-            <span className="big-rank">#{String(index + 1).padStart(2, "0")}</span>
-            {level.image_url ? <img className="big-thumb" src={level.image_url} alt="" /> : <span className="big-avatar blank">◆</span>}
-            <div className="big-body">
-              <h3>{level.name}</h3>
-              {level.creator && <div className="muted big-meta"><span>{level.creator}</span></div>}
-              {level.description && <p>{level.description}</p>}
-            </div>
-            {Number(level.points) > 0 && <div className="big-points">{fmtPoints(level.points)}<small>PUNTOS</small></div>}
-          </article>
-        ))}
+        {loading ? <div className="empty panel">Cargando…</div> : levels.map((level, index) => {
+          const rank = index + 1;
+          return (
+            <article className={`big-card level ${podiumOn ? rowClass(rank) : ""}`} key={level.id}>
+              <span className="big-rank">#{String(rank).padStart(2, "0")}</span>
+              <div className="avatar-wrap">
+                {level.image_url ? <img className="big-thumb" src={level.image_url} alt="" /> : <span className="big-thumb blank">◆</span>}
+                {podiumOn && rank <= 3 && <span className="medal">{rank}</span>}
+              </div>
+              <div className="big-body">
+                <h3>{level.name}</h3>
+                {level.creator && <div className="muted big-meta"><span>{level.creator}</span></div>}
+                {level.description && <p>{level.description}</p>}
+              </div>
+              {Number(level.points) > 0 && <div className="big-points">{fmtPoints(level.points)}<small>PUNTOS</small></div>}
+            </article>
+          );
+        })}
         {!loading && !levels.length && <div className="empty panel">Todavía no hay niveles unrated.</div>}
       </div>
       <footer className="footer"><span>DAV LIST · COMMUNITY RANKINGS</span><span>NOT AFFILIATED WITH POINTERCRATE</span></footer>

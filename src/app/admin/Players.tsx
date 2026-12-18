@@ -11,6 +11,7 @@ import { uploadImage } from "@/lib/images";
 import { banActive, banText, safeColor } from "@/lib/perms";
 import { fmtPoints, parsePoints, round2 } from "@/lib/points";
 import { PlayerRuns } from "./Runs";
+import { QuickPoints } from "./QuickPoints";
 import type { Completion, Ctx, Demon, Player, Ranked, UnratedLevel } from "./types";
 
 type PlayersTabProps = { ctx: Ctx; players: Player[]; rankings: Ranked[]; demons: Demon[]; unrated: UnratedLevel[]; runs: Completion[] };
@@ -39,6 +40,7 @@ export function PlayersTab({ ctx, players, rankings, demons, unrated, runs }: Pl
         <h2>Jugadores</h2>
         <span>{players.length} REGISTRADOS</span>
       </div>
+      {ctx.can("manage_points") && <QuickPoints ctx={ctx} players={players} rankMap={rankMap} />}
       <div className="field">
         <input placeholder="Buscar jugador…" value={query} onChange={(event) => setQuery(event.target.value)} />
       </div>
@@ -312,6 +314,11 @@ function PlayerCard({ ctx, player, rank, points, demons, unrated, runs }: Player
                     <button className="secondary" disabled={busy} onClick={() => shift(-1)}>
                       Restar
                     </button>
+                  </div>
+                  <div className="qp-chips">
+                    {[1, 5, 10, 25, 50].map((n) => (
+                      <button type="button" key={n} className="qp-chip" disabled={busy} onClick={() => setAmount(String(n))}>{n}</button>
+                    ))}
                   </div>
                 </>
               )}

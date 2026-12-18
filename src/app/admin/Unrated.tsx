@@ -5,12 +5,42 @@ import { ImagePicker } from "@/components/ImagePicker";
 import { uploadImage } from "@/lib/images";
 import { fmtPoints, parsePoints } from "@/lib/points";
 import { useSiteSettings } from "@/lib/site";
+import { sortUnrated } from "@/lib/unrated";
+import { useEffect } from "react";
 import type { Completion, Ctx, Player, UnratedLevel } from "./types";
 
 type UnratedTabProps = { ctx: Ctx; levels: UnratedLevel[]; players: Player[]; completions: Completion[] };
 
-export function UnratedTab({ ctx, levels, players, completions }: UnratedTabProps) {
+export function UnratedTab({ ctx, levels: raw, players, completions }: UnratedTabProps) {
   const settings = useSiteSettings();
+  const [mode, setMode] = useState<"points" | "manual">("points");
+  useEffect(() => setMode(settings.unrated_sort === "manual" ? "manual" : "points"), [settings.unrated_sort]);
+  const auto = mode === "points";
+  const levels = sortUnrated(raw, mode);
+
+  /** Guarda 1, 2, 3… como posición de cada nivel según el orden de la lista dada. */
+  const writePositions = async (list: { id: string; position: number }[]) => {
+    for (let i = 0; i < list.length; i++) {
+      if (list[i].position === i + 1) continue;
+      const { error } = await ctx.db.from("unrated_levels").update({ position: i + 1 }).eq("id", list[i].id);
+      if (error) throw error;
+    }
+  };
+
+  const changeMode = (next: "points" | "manual") =>
+    ctx.run("unrated-mode", async () => {
+      if (next === "manual") await writePositions(levels);
+      const { error } = await ctx.db.from("site_settings").upsert({ key: "unrated_sort", value: next, updated_at: new Date().toISOString(), updated_by: ctx.userId }, { onConflict: "key" });
+      if (error) throw error;
+      setMode(next);
+      return next === "manual" ? "Orden manual activado: tú decides el puesto de cada nivel." : "Orden automático activado: más puntos = mejor puesto.";
+    });
+
+  const reorderNow = () =>
+    ctx.run("unrated-reorder", async () => {
+      await writePositions(sortUnrated(raw, "points"));
+      return "Niveles reordenados por puntos.";
+    });
   const [name, setName] = useState("");
   const [creator, setCreator] = useState("");
   const [points, setPoints] = useState("");
@@ -24,15 +54,20 @@ export function UnratedTab({ ctx, levels, players, completions }: UnratedTabProp
     return ctx.run("unrated-add", async () => {
       const imageUrl = file ? await uploadImage(file, "levels") : null;
       const last = levels.reduce((max, level) => Math.max(max, level.position), 0);
-      const { error } = await ctx.db.from("unrated_levels").insert({
-        name: name.trim(),
-        creator: creator.trim() || null,
-        description: description.trim() || null,
-        points: value,
-        image_url: imageUrl,
-        position: last + 1,
-      });
+      const { data: created, error } = await ctx.db
+        .from("unrated_levels")
+        .insert({
+          name: name.trim(),
+          creator: creator.trim() || null,
+          description: description.trim() || null,
+          points: value,
+          image_url: imageUrl,
+          position: last + 1,
+        })
+        .select("id")
+        .single();
       if (error) throw error;
+      if (auto && created) await writePositions(sortUnrated([...raw, { id: created.id as string, points: value, position: last + 1 } as UnratedLevel], "points"));
       setName("");
       setCreator("");
       setPoints("");
@@ -43,14 +78,29 @@ export function UnratedTab({ ctx, levels, players, completions }: UnratedTabProp
   };
 
   const move = (index: number, step: -1 | 1) => {
-    const other = levels[index + step];
-    const current = levels[index];
-    if (!other) return;
-    return ctx.run(current.id, async () => {
-      const first = await ctx.db.from("unrated_levels").update({ position: other.position }).eq("id", current.id);
-      if (first.error) throw first.error;
-      const second = await ctx.db.from("unrated_levels").update({ position: current.position }).eq("id", other.id);
-      if (second.error) throw second.error;
+    if (auto) return ctx.fail("El orden es automático por puntos. Cambia a orden manual para mover niveles a mano.");
+    const target = index + step;
+    if (target < 0 || target >= levels.length) return;
+    const list = [...levels];
+    [list[index], list[target]] = [list[target], list[index]];
+    return ctx.run(levels[index].id, async () => {
+      await writePositions(list);
+      return `"${levels[index].name}" ahora está en el puesto ${target + 1}.`;
+    });
+  };
+
+  const jump = (index: number, text: string) => {
+    if (auto) return ctx.fail("El orden es automático por puntos. Cambia a orden manual para elegir el puesto.");
+    const wanted = Math.floor(Number(text));
+    if (!Number.isFinite(wanted) || wanted < 1) return ctx.fail("Escribe un puesto válido (1 o más).");
+    const target = Math.min(wanted, levels.length) - 1;
+    if (target === index) return;
+    const list = [...levels];
+    const [item] = list.splice(index, 1);
+    list.splice(target, 0, item);
+    return ctx.run(item.id, async () => {
+      await writePositions(list);
+      return `"${item.name}" movido al puesto ${target + 1}.`;
     });
   };
 
@@ -65,7 +115,17 @@ export function UnratedTab({ ctx, levels, players, completions }: UnratedTabProp
     const value = parsePoints(text);
     if (!Number.isFinite(value) || value < 0) return ctx.fail("Los puntos deben ser 0 o más.");
     if (value === Number(level.points)) return;
-    return save(level, { points: value });
+    return ctx.run(level.id, async () => {
+      const { error } = await ctx.db.from("unrated_levels").update({ points: value }).eq("id", level.id);
+      if (error) throw error;
+      if (auto) {
+        const next = raw.map((item) => (item.id === level.id ? { ...item, points: value } : item));
+        const sorted = sortUnrated(next, "points");
+        await writePositions(sorted);
+        return `Puntos actualizados. Ahora está en el puesto ${sorted.findIndex((item) => item.id === level.id) + 1}.`;
+      }
+      return "Puntos actualizados.";
+    });
   };
 
   const remove = (level: UnratedLevel) => {
@@ -73,6 +133,7 @@ export function UnratedTab({ ctx, levels, players, completions }: UnratedTabProp
     return ctx.run(level.id, async () => {
       const { error } = await ctx.db.from("unrated_levels").delete().eq("id", level.id);
       if (error) throw error;
+      await writePositions(levels.filter((item) => item.id !== level.id));
       return "Nivel eliminado.";
     });
   };
@@ -92,6 +153,17 @@ export function UnratedTab({ ctx, levels, players, completions }: UnratedTabProp
       <div className="section-head">
         <h2>Lista unrated</h2>
         <span>{levels.length} NIVELES SIN RATE</span>
+      </div>
+      <div className="sort-note">
+        <span>
+          {auto ? "📊 Orden automático: más puntos = mejor puesto. Si le bajas los puntos al Top 1, baja solo." : "✋ Orden manual: tú decides el puesto de cada nivel con ↑ ↓ o escribiendo el puesto."}
+        </span>
+        <span className="action-row" style={{ margin: 0 }}>
+          {auto && <button type="button" className="secondary" disabled={!!ctx.busy} onClick={reorderNow}>Reordenar ahora</button>}
+          <button type="button" className="primary" disabled={!!ctx.busy} onClick={() => changeMode(auto ? "manual" : "points")}>
+            {auto ? "Pasar a orden manual" : "Volver a orden por puntos"}
+          </button>
+        </span>
       </div>
       <form className="form-card" onSubmit={add}>
         <div className="admin-grid">
@@ -125,7 +197,9 @@ export function UnratedTab({ ctx, levels, players, completions }: UnratedTabProp
             last={index === levels.length - 1}
             players={players}
             completions={completions.filter((item) => item.unrated_id === level.id)}
+            auto={auto}
             onMove={move}
+            onJump={jump}
             onSave={save}
             onPoints={savePoints}
             onRemove={remove}
@@ -145,19 +219,22 @@ type LevelCardProps = {
   last: boolean;
   players: Player[];
   completions: Completion[];
+  auto: boolean;
   onMove: (index: number, step: -1 | 1) => void;
+  onJump: (index: number, text: string) => void;
   onSave: (level: UnratedLevel, values: Partial<UnratedLevel>) => void;
   onPoints: (level: UnratedLevel, text: string) => void;
   onRemove: (level: UnratedLevel) => void;
   onImage: (level: UnratedLevel, file: File | null) => void;
 };
 
-function LevelCard({ ctx, level, index, last, players, completions, onMove, onSave, onPoints, onRemove, onImage }: LevelCardProps) {
+function LevelCard({ ctx, level, index, last, players, completions, auto, onJump, onMove, onSave, onPoints, onRemove, onImage }: LevelCardProps) {
   const settings = useSiteSettings();
   const [open, setOpen] = useState(false);
   const [pick, setPick] = useState("");
   const [gives, setGives] = useState(settings.default_run_gives_points !== "no");
   const [override, setOverride] = useState("");
+  const [spot, setSpot] = useState("");
   const [video, setVideo] = useState("");
   const canComplete = ctx.can("manage_completions");
   const done = completions.filter((item) => item.status === "approved");
@@ -286,6 +363,10 @@ function LevelCard({ ctx, level, index, last, players, completions, onMove, onSa
           )}
 
           <div className="action-row">
+            <div className="inline-form" style={{ margin: 0 }}>
+              <input type="number" min="1" placeholder={auto ? "Puesto (modo manual)" : `Puesto (ahora #${index + 1})`} value={spot} disabled={auto} onChange={(e) => setSpot(e.target.value)} />
+              <button className="secondary" disabled={!!ctx.busy || auto || !spot} onClick={() => { onJump(index, spot); setSpot(""); }}>Mover al puesto</button>
+            </div>
             <button className="secondary" disabled={!!ctx.busy || index === 0} onClick={() => onMove(index, -1)}>↑ Subir</button>
             <button className="secondary" disabled={!!ctx.busy || last} onClick={() => onMove(index, 1)}>↓ Bajar</button>
             <button className="danger-btn" disabled={!!ctx.busy} onClick={() => onRemove(level)}>Eliminar nivel</button>

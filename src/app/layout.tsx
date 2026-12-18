@@ -3,8 +3,11 @@ import { RulesGate } from "@/components/RulesGate";
 import { SeenPing } from "@/components/SeenPing";
 import { SettingsMenu } from "@/components/SettingsMenu";
 import { SiteChrome } from "@/components/SiteChrome";
+import { UiEffects } from "@/components/UiEffects";
+import { PREFS_SCRIPT } from "@/lib/prefs";
 import { THEME_SCRIPT } from "@/lib/themes";
 import "./globals.css";
+import "./polish.css";
 
 export const metadata: Metadata = {
   title: "DAV List — Geometry Dash Rankings",
@@ -16,6 +19,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
     <html lang="es" suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
+        <script dangerouslySetInnerHTML={{ __html: PREFS_SCRIPT }} />
       </head>
       <body>
         <SiteChrome />
@@ -23,6 +27,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
         <RulesGate />
         <SeenPing />
         <SettingsMenu />
+        <UiEffects />
       </body>
     </html>
   );

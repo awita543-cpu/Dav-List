@@ -1,5 +1,25 @@
 # Changelog
 
+## v1.13.0
+
+### Arreglado
+- **Lista unrated**: ahora el orden sigue a los puntos (más puntos = mejor puesto). Si le bajas los puntos al Top 1 por debajo del Top 2, baja solo. También hay modo manual, con botones ↑ ↓ y un campo "Mover al puesto" que ya funcionan aunque hubiera puestos repetidos.
+
+### Añadido
+- **Preferencias de usuario** (⚙): color propio, fondo (resplandor, aurora, cuadrícula, liso), tarjetas sólidas o de cristal, esquinas, tamaño de texto, espaciado, banners y brillo del podio, modo de pantalla (automático, ordenador, móvil), barra fija, animaciones completas/reducidas/apagadas y efecto de onda.
+- **Sonidos de clic** (sin archivos, generados en el navegador): 4 estilos, volumen, sonidos al abrir ventanas, de éxito y de error, y sonido al pasar el cursor opcional.
+- **Animaciones**: entrada escalonada de filas y tarjetas, elevación al pasar el cursor, onda al pulsar, medallas flotantes.
+- **Modo ordenador**: barra superior fija con desenfoque, portada en dos columnas, listas completas en rejilla, panel admin con barra lateral y más ancho de página.
+- **Top 1-5 resaltado** también en Demon List (portada y `/demons`) y en Unrated, con medallas y colores oro, plata y bronce.
+- **Vídeos más grandes**: el tamaño máximo es configurable por el owner (por defecto 200 MB) y el bucket acepta hasta 2 GB. Mensajes de error claros.
+- **Admin más cómodo**: "Dar puntos rápido" (buscador, botones +1 +5 +10…, vista previa y Deshacer), botones de cantidad en cada jugador, pestaña recordada y menú lateral.
+- **Centro de mando del owner**: resumen con estadísticas, controles rápidos (abrir/cerrar envíos y registro, anuncio, mantenimiento), puntos masivos (todos, top N, por país o con 0 puntos), exportar CSV, herramientas (desbanear a todos, reordenar unrated), buscador y borrado del registro de actividad.
+- **Nuevos ajustes del sitio**: tamaño máximo de vídeo, orden de unrated, resaltado de top en demons/unrated, portada en dos columnas y mostrar/ocultar el enlace de Administración.
+
+### Requiere
+- Ejecutar `supabase/schema.sql` completo (o `supabase/migration-v1.13.0.sql`) en Supabase **antes** de subir el código.
+- Para vídeos de más de 50 MB: Supabase → Storage → Settings → *Upload file size limit* (requiere plan Pro).
+
 ## v1.12.0
 
 ### Añadido

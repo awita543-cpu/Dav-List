@@ -28,7 +28,7 @@ const TAB_HELP: Record<Tab, string> = {
   accounts: "Aquí manejas las cuentas de los jugadores: contraseñas, correos y a qué jugador pertenece cada cuenta.",
   site: "Aquí cambias cómo se ve y cómo funciona la web: textos, reglas, enlaces y opciones. Nada se guarda hasta que pulses Guardar.",
   unrated: "Aquí está la lista de niveles sin rate. Puedes ponerles puntos y marcar quién los completó.",
-  owner: "Copia de seguridad, historial de lo que hace el equipo y la zona peligrosa para borrar cosas.",
+  owner: "Tu centro de mando: resumen, controles rápidos, puntos masivos, exportaciones, historial y zona peligrosa.",
 };
 
 type Flash = { kind: "ok" | "error"; text: string };
@@ -41,7 +41,19 @@ export default function Admin() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loginError, setLoginError] = useState("");
-  const [tab, setTab] = useState<Tab>("inbox");
+  const [tab, setTabState] = useState<Tab>("inbox");
+  const setTab = useCallback((next: Tab) => {
+    setTabState(next);
+    try {
+      localStorage.setItem("dav-admin-tab", next);
+    } catch {}
+  }, []);
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem("dav-admin-tab");
+      if (saved) setTabState(saved as Tab);
+    } catch {}
+  }, []);
   const [busy, setBusy] = useState("");
   const [flash, setFlash] = useState<Flash | null>(null);
   const [submissions, setSubmissions] = useState<Submission[]>([]);
@@ -254,6 +266,8 @@ export default function Admin() {
         </div>
       ) : (
         <>
+          <div className="admin-layout">
+          <aside className="admin-side">
           <div className="notice">
             Sesión: {session?.user.email} ·{" "}
             <strong style={{ color: safeColor(me.role_color) }}>{me.is_owner ? "👑 " : ""}{me.role_label}</strong>
@@ -272,6 +286,8 @@ export default function Admin() {
             ))}
           </div>
 
+          </aside>
+          <div className="admin-main">
           <div className="tab-help"><span>💡</span><span>{TAB_HELP[activeTab]}</span></div>
 
           {activeTab === "inbox" && (
@@ -284,12 +300,14 @@ export default function Admin() {
           {activeTab === "accounts" && <AccountsTab ctx={ctx} players={players} session={session} />}
           {activeTab === "site" && <SiteTab ctx={ctx} />}
           {activeTab === "unrated" && <UnratedTab ctx={ctx} levels={unrated} players={players} completions={completions} />}
-          {activeTab === "owner" && <OwnerTab ctx={ctx} />}
+          {activeTab === "owner" && <OwnerTab ctx={ctx} players={players} rankings={rankings} demons={demons} unrated={unrated} completions={completions} pending={pending} />}
 
           <div className="top-gap">
             <button className="secondary" onClick={() => db.auth.signOut()}>
               Cerrar sesión
             </button>
+          </div>
+          </div>
           </div>
         </>
       )}

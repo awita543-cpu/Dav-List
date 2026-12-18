@@ -627,8 +627,8 @@ grant insert (player_name,country,demon_name,description,video_path,video_url,le
 grant select,update on public.submissions to authenticated;
 
 insert into storage.buckets (id,name,public,file_size_limit,allowed_mime_types)
-values ('dav-media','dav-media',false,52428800,array['video/mp4','video/webm','video/quicktime'])
-on conflict (id) do update set public=false,file_size_limit=52428800,allowed_mime_types=excluded.allowed_mime_types;
+values ('dav-media','dav-media',false,2147483648,array['video/mp4','video/webm','video/quicktime','video/x-matroska','video/3gpp'])
+on conflict (id) do update set public=false,file_size_limit=2147483648,allowed_mime_types=excluded.allowed_mime_types;
 insert into storage.buckets (id,name,public,file_size_limit,allowed_mime_types)
 values ('dav-images','dav-images',true,10485760,array['image/jpeg','image/png','image/webp'])
 on conflict (id) do update set public=true,file_size_limit=10485760,allowed_mime_types=excluded.allowed_mime_types;
@@ -897,5 +897,17 @@ create index if not exists audit_log_date_idx on public.audit_log(created_at des
 grant delete on public.submissions to authenticated;
 drop policy if exists "Owner delete submissions" on public.submissions;
 create policy "Owner delete submissions" on public.submissions for delete to authenticated using (public.is_owner());
+
+-- v1.13.0: el owner puede borrar registros antiguos de actividad
+drop policy if exists "Owner delete audit" on public.audit_log;
+create policy "Owner delete audit" on public.audit_log for delete to authenticated using (public.is_owner());
+grant delete on public.audit_log to authenticated;
+
+-- v1.13.0: los puestos de la lista unrated se normalizan (1, 2, 3...) según los puntos
+with ranked as (
+  select id, row_number() over (order by points desc, position asc, created_at asc) as rn
+  from public.unrated_levels
+)
+update public.unrated_levels u set position = r.rn from ranked r where r.id = u.id and u.position <> r.rn;
 
 notify pgrst, 'reload schema';

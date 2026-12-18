@@ -15,6 +15,7 @@ import { banActive, banText, safeColor } from "@/lib/perms";
 import { fmtPoints } from "@/lib/points";
 import { fmtPercent } from "@/lib/progress";
 import { useSiteSettings } from "@/lib/site";
+import { uploadMessage, videoError, videoLimitMb, fmtSize } from "@/lib/videos";
 import { supabase } from "@/lib/supabase";
 
 type Profile = {
@@ -228,7 +229,8 @@ export default function Account() {
     const runError = validateRun(run);
     if (runError) return setError(runError);
     if (!video && !videoUrl.trim()) return setError("Adjunta un vídeo o pega un enlace de prueba.");
-    if (video && (!video.type.startsWith("video/") || video.size > 50 * 1024 * 1024)) return setError("El archivo debe ser un vídeo de máximo 50 MB.");
+    const videoProblem = video ? videoError(video, videoLimitMb(site.max_video_mb)) : null;
+    if (videoProblem) return setError(videoProblem);
     setBusy(true);
     try {
       let videoPath: string | null = null;
@@ -236,7 +238,7 @@ export default function Account() {
         const safe = video.name.replace(/[^a-zA-Z0-9._-]/g, "_");
         videoPath = `submissions/${crypto.randomUUID()}-${safe}`;
         const up = await db.storage.from("dav-media").upload(videoPath, video, { contentType: video.type, upsert: false });
-        if (up.error) throw up.error;
+        if (up.error) throw new Error(uploadMessage(up.error));
       }
       const { error: failure } = await db.from("submissions").insert({
         player_name: me.username,
@@ -387,7 +389,7 @@ export default function Account() {
                   <div className="field">
                     <label>VÍDEO DESDE TU DISPOSITIVO</label>
                     <input id="req-video" type="file" accept="video/mp4,video/webm,video/quicktime,.mp4,.webm,.mov" onChange={(e) => setVideo(e.target.files?.[0] ?? null)} />
-                    <small className="muted">Máximo 50 MB. También puedes pegar un enlace.</small>
+                    <small className="muted">Máximo {fmtSize(videoLimitMb(site.max_video_mb))}. También puedes pegar un enlace.</small>
                   </div>
                   <div className="field"><label>ENLACE DEL VÍDEO (OPCIONAL)</label><input type="url" value={videoUrl} onChange={(e) => setVideoUrl(e.target.value)} placeholder="https://youtube.com/..." /></div>
                   <div className="field"><label>DESCRIPCIÓN (OPCIONAL)</label><textarea rows={3} maxLength={1500} value={description} onChange={(e) => setDescription(e.target.value)} /></div>
