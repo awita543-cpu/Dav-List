@@ -1,13 +1,3 @@
--- =====================================================================
--- DAV List v1.14.0
---   · Límite de vídeo otra vez en 50 MB
---   · Mensajes privados entre usuarios (con foto/vídeo), visibles para el owner
---   · Mensajes y regalos del owner (texto, foto, vídeo y puntos)
---   · Silenciar usuarios del chat (solo owner)
--- Es seguro ejecutarlo varias veces.
--- =====================================================================
-
--- ---------- 1) Límite de vídeo: 50 MB ----------
 insert into storage.buckets (id,name,public,file_size_limit,allowed_mime_types)
 values ('dav-media','dav-media',false,52428800,array['video/mp4','video/webm','video/quicktime','video/x-matroska','video/3gpp'])
 on conflict (id) do update set public=false,file_size_limit=52428800,allowed_mime_types=excluded.allowed_mime_types;
@@ -15,7 +5,6 @@ on conflict (id) do update set public=false,file_size_limit=52428800,allowed_mim
 insert into public.site_settings (key, value, updated_at) values ('max_video_mb', '50', now())
 on conflict (key) do update set value = '50', updated_at = now();
 
--- ---------- 2) Mensajes ----------
 create table if not exists public.user_messages (
   id uuid primary key default gen_random_uuid(),
   from_user uuid not null references auth.users(id) on delete cascade,
@@ -63,7 +52,6 @@ returns integer language sql stable security definer set search_path = public as
   select coalesce((select case when value ~ '^[0-9]{1,9}$' then value::integer end from public.site_settings where key = p_key), p_default)
 $$;
 
--- ---------- 3) Funciones ----------
 create or replace function public.chat_find_users(p_query text)
 returns table(user_id uuid, username text, avatar_url text)
 language sql stable security definer set search_path = public as $$
@@ -210,7 +198,6 @@ grant execute on function public.chat_broadcast(text, text, text, numeric) to au
 grant execute on function public.chat_claim_gift(uuid) to authenticated;
 grant execute on function public.chat_mark_read(uuid) to authenticated;
 
--- ---------- 4) Archivos del chat (privados) ----------
 insert into storage.buckets (id,name,public,file_size_limit,allowed_mime_types)
 values ('dav-chat','dav-chat',false,52428800,array['image/jpeg','image/png','image/webp','image/gif','video/mp4','video/webm','video/quicktime','video/3gpp'])
 on conflict (id) do update set public=false,file_size_limit=52428800,allowed_mime_types=excluded.allowed_mime_types;
