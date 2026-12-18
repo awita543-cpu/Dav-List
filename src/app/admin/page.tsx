@@ -11,13 +11,14 @@ import { AddTab } from "./AddTab";
 import { DemonsTab } from "./Demons";
 import { Inbox } from "./Inbox";
 import { PlayersTab } from "./Players";
+import { MessagesTab } from "./MessagesTab";
 import { OwnerTab } from "./OwnerTab";
 import { SiteTab } from "./Site";
 import { TeamTab } from "./Team";
 import { UnratedTab } from "./Unrated";
 import type { Completion, Ctx, Demon, Player, Ranked, Submission, UnratedLevel, VideoLinks } from "./types";
 
-type Tab = "inbox" | "players" | "demons" | "add" | "team" | "accounts" | "site" | "unrated" | "owner";
+type Tab = "inbox" | "players" | "demons" | "add" | "team" | "accounts" | "site" | "unrated" | "owner" | "messages";
 
 const TAB_HELP: Record<Tab, string> = {
   inbox: "Aquí llegan los récords que envía la gente. Mira el vídeo y pulsa Aprobar o Rechazar.",
@@ -29,6 +30,7 @@ const TAB_HELP: Record<Tab, string> = {
   site: "Aquí cambias cómo se ve y cómo funciona la web: textos, reglas, enlaces y opciones. Nada se guarda hasta que pulses Guardar.",
   unrated: "Aquí está la lista de niveles sin rate. Puedes ponerles puntos y marcar quién los completó.",
   owner: "Tu centro de mando: resumen, controles rápidos, puntos masivos, exportaciones, historial y zona peligrosa.",
+  messages: "Escribe a los usuarios, regálales puntos, fotos o vídeos, lee todos los mensajes privados y silencia a quien haga falta.",
 };
 
 type Flash = { kind: "ok" | "error"; text: string };
@@ -202,6 +204,7 @@ export default function Admin() {
     { id: "site", label: "⚙ Ajustes del sitio", show: can("manage_site") },
     { id: "unrated", label: "🧩 Sin rate", show: !!me?.is_owner },
     { id: "owner", label: "👑 Owner", show: !!me?.is_owner },
+    { id: "messages", label: "✉ Mensajes", show: !!me?.is_owner },
   ];
   const tabs = allTabs.filter((item) => item.show);
   const activeTab = tabs.some((item) => item.id === tab) ? tab : (tabs[0]?.id ?? "players");
@@ -300,6 +303,7 @@ export default function Admin() {
           {activeTab === "accounts" && <AccountsTab ctx={ctx} players={players} session={session} />}
           {activeTab === "site" && <SiteTab ctx={ctx} />}
           {activeTab === "unrated" && <UnratedTab ctx={ctx} levels={unrated} players={players} completions={completions} />}
+          {activeTab === "messages" && <MessagesTab ctx={ctx} />}
           {activeTab === "owner" && <OwnerTab ctx={ctx} players={players} rankings={rankings} demons={demons} unrated={unrated} completions={completions} pending={pending} />}
 
           <div className="top-gap">

@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { fmtPoints } from "@/lib/points";
+import { bannerStyle } from "@/lib/banner";
+import { demonBannerTop, useBlurred } from "@/lib/blur";
 import { rowClass } from "@/lib/podium";
 import { useSiteSettings } from "@/lib/site";
 import { supabase } from "@/lib/supabase";
@@ -32,6 +34,8 @@ export default function UnratedPage() {
 
   const levels = useMemo(() => sortUnrated(raw, settings.unrated_sort), [raw, settings.unrated_sort]);
   const podiumOn = settings.unrated_podium !== "no";
+  const bannerN = demonBannerTop(settings.demon_banner_top_n);
+  const blurred = useBlurred(levels.slice(0, bannerN).map((level) => level.image_url));
 
   return (
     <main className="shell">
@@ -46,8 +50,10 @@ export default function UnratedPage() {
       <div className="big-list">
         {loading ? <div className="empty panel">Cargando…</div> : levels.map((level, index) => {
           const rank = index + 1;
+          const cover = level.image_url && rank <= bannerN ? (blurred[level.image_url] ?? level.image_url) : null;
+          const cls = `${podiumOn ? rowClass(rank, cover) : cover ? "has-banner" : ""}${cover ? " has-blur" : ""}`;
           return (
-            <article className={`big-card level ${podiumOn ? rowClass(rank) : ""}`} key={level.id}>
+            <article className={`big-card level ${cls}`} style={bannerStyle(cover)} key={level.id}>
               <span className="big-rank">#{String(rank).padStart(2, "0")}</span>
               <div className="avatar-wrap">
                 {level.image_url ? <img className="big-thumb" src={level.image_url} alt="" /> : <span className="big-thumb blank">◆</span>}

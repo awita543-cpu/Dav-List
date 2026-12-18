@@ -14,6 +14,7 @@ Independent Geometry Dash rankings built with Next.js and Supabase.
 - Edit, ban, reset points, delete and re-rank players; photos and country flags.
 - Edit, hide, delete and re-order demons with images; positions shift automatically.
 - Manual point adjustments and image uploads.
+- Private messages between accounts (photo/video included), owner gifts with points, and an owner-only panel to read and moderate every conversation.
 - Row Level Security for database and storage access.
 
 ## Supabase setup
@@ -36,6 +37,10 @@ The service-role key is only used by `/api/staff` (server side) so the owner can
 ## Video uploads
 
 The `dav-media` bucket is private. Anonymous visitors can upload evidence but cannot list or read submitted videos. Only staff can read evidence, through short-lived signed links in `/admin`. The included bucket limit is 50 MB per video; adjust the bucket limit and Supabase project's global Storage limit if your plan supports larger uploads. The public form also accepts a video URL. Supabase's free plan and browser/network limits may affect large uploads.
+
+## Private messages
+
+Users message each other from `/cuenta`. Files go to the private `dav-chat` bucket (50 MB max, inside a folder named after the sender). The owner can read every conversation, send messages/gifts (including points) to one user or everyone, mute users and delete messages from *Admin → ✉ Mensajes*. Users see a notice that the owner may review messages. Run `supabase/migration-v1.14.0.sql` to enable it.
 
 ## Images
 

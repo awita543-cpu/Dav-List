@@ -8,6 +8,7 @@ import { CountryLabel } from "@/components/Flag";
 import { countryByCode } from "@/lib/countries";
 import { errorMessage } from "@/lib/format";
 import { ImagePicker } from "@/components/ImagePicker";
+import { Messages } from "@/components/Messages";
 import { EMPTY_RUN, RunFields, runPayload, validateRun, type RunValue } from "@/components/RunFields";
 import { bannerTop } from "@/lib/banner";
 import { uploadImage } from "@/lib/images";
@@ -325,6 +326,13 @@ export default function Account() {
               {message && <div className="status">{message}</div>}
               {error && <div className="error">{error}</div>}
             </div>
+          )}
+
+          {session && (
+            <section id="mensajes" style={{ marginBottom: 18 }}>
+              <div className="section-head"><h2>✉ Mensajes</h2><span>PRIVADOS</span></div>
+              <Messages db={db} userId={session.user.id} site={site} onPointsClaimed={load} />
+            </section>
           )}
 
           {me && (

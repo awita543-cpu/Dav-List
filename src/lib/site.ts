@@ -27,7 +27,7 @@ export const DEFAULT_MOD_URL = "https://github.com/awita543-cpu/Afterdav/release
 
 export const DEFAULT_CREDITS = "Creador del mod y de la lista: DavStudio\nMod: [{#ff3b3b|AfterDav}](https://github.com/awita543-cpu/Afterdav/releases/latest)";
 
-export const SETTING_KEYS = ["rules_es", "rules_en", "credits", "announcement", "hero_text", "mod_url", "submissions_open", "signups_open", "max_per_ip", "maintenance_text", "accent_color", "discord_url", "youtube_url", "banner_top_n", "home_players_count", "home_demons_count", "show_stats", "show_run_dates", "show_run_videos", "rules_required", "video_required", "default_run_gives_points", "unrated_default_points", "max_video_mb", "unrated_sort", "demon_podium", "unrated_podium", "desktop_two_columns", "show_admin_link", "footer_text"] as const;
+export const SETTING_KEYS = ["rules_es", "rules_en", "credits", "announcement", "hero_text", "mod_url", "submissions_open", "signups_open", "max_per_ip", "maintenance_text", "accent_color", "discord_url", "youtube_url", "banner_top_n", "home_players_count", "home_demons_count", "show_stats", "show_run_dates", "show_run_videos", "rules_required", "video_required", "default_run_gives_points", "unrated_default_points", "max_video_mb", "unrated_sort", "demon_podium", "unrated_podium", "desktop_two_columns", "show_admin_link", "footer_text", "demon_banner_top_n", "dms_open", "dm_daily_limit", "chat_max_mb"] as const;
 export type SettingKey = (typeof SETTING_KEYS)[number];
 export type Settings = Record<SettingKey, string>;
 
@@ -54,13 +54,17 @@ export const DEFAULT_SETTINGS: Settings = {
   video_required: "yes",
   default_run_gives_points: "yes",
   unrated_default_points: "0",
-  max_video_mb: "200",
+  max_video_mb: "50",
   unrated_sort: "points",
   demon_podium: "yes",
   unrated_podium: "yes",
   desktop_two_columns: "yes",
   show_admin_link: "yes",
   footer_text: "",
+  demon_banner_top_n: "3",
+  dms_open: "yes",
+  dm_daily_limit: "100",
+  chat_max_mb: "50",
   hero_text: "Una clasificación independiente de Geometry Dash basada en récords enviados por la comunidad y revisados por el equipo DAV.",
 };
 

@@ -65,7 +65,7 @@ const SECTIONS: Section[] = [
     intro: "Cómo la gente te manda sus runs para que las revises.",
     fields: [
       { key: "submissions_open", label: "Recibir récords", help: "Si lo cierras, nadie puede mandar récords nuevos hasta que lo abras otra vez.", type: "toggle", owner: true, on: "Abiertos", off: "Cerrados" },
-      { key: "max_video_mb", label: "Tamaño máximo del vídeo", help: "Cuántos MB puede pesar un vídeo subido desde el dispositivo (1000 MB = 1 GB). Para pasar de 50 MB tu proyecto de Supabase debe permitirlo (plan Pro y límite global subido en Storage → Settings).", type: "number", owner: true, min: 1, max: 5000, unit: "MB" },
+      { key: "max_video_mb", label: "Tamaño máximo del vídeo", help: "Cuántos MB puede pesar un vídeo subido desde el dispositivo (1000 MB = 1 GB). El límite de fábrica es 50 MB (el máximo del plan gratis de Supabase). Para pasar de 50 MB tu proyecto de Supabase debe permitirlo (plan Pro y límite global subido en Storage → Settings).", type: "number", owner: true, min: 1, max: 5000, unit: "MB" },
       { key: "video_required", label: "Pedir vídeo obligatorio", help: "Si está activado, nadie puede enviar sin adjuntar un vídeo o un enlace. Si lo desactivas, pueden enviar sin prueba.", type: "toggle", owner: true, on: "Vídeo obligatorio", off: "Vídeo opcional" },
     ],
   },
@@ -90,6 +90,7 @@ const SECTIONS: Section[] = [
       { key: "unrated_sort", label: "Orden de la lista unrated", help: "“points” = más puntos, mejor puesto (si bajas los puntos del Top 1, baja solo). “manual” = tú pones el puesto de cada nivel. También se cambia desde la pestaña Sin rate.", type: "text", owner: true, placeholder: "points o manual" },
       { key: "demon_podium", label: "Resaltar el Top 1-5 de los demons", help: "Oro, plata y bronce para el Top 3, y un resaltado para el 4 y el 5, igual que en el ranking de jugadores.", type: "toggle", owner: true, on: "Resaltado", off: "Normal" },
       { key: "unrated_podium", label: "Resaltar el Top 1-5 de unrated", help: "Lo mismo, pero en la lista de niveles sin rate.", type: "toggle", owner: true, on: "Resaltado", off: "Normal" },
+      { key: "demon_banner_top_n", label: "Banners borrosos en el top de demons y unrated", help: "Cuántos niveles del principio de CADA lista (Extreme, Insane, Hard, Medium, Easy y Unrated) usan su imagen como banner borroso. Pon 0 para quitarlos.", type: "number", owner: true, min: 0, max: 50, unit: "niveles" },
       { key: "desktop_two_columns", label: "Portada en dos columnas (ordenador)", help: "En pantallas anchas, jugadores y demons se ven uno al lado del otro. Si lo desactivas se ven uno debajo del otro.", type: "toggle", owner: true, on: "Dos columnas", off: "Una columna" },
       { key: "show_admin_link", label: "Mostrar el enlace “Administración”", help: "El botón del menú de la portada. Si lo ocultas, sigues entrando escribiendo /admin en la dirección.", type: "toggle", owner: true, on: "Visible", off: "Oculto" },
     ],

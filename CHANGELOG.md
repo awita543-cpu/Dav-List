@@ -1,5 +1,19 @@
 # Changelog
 
+## v1.14.0
+
+### Cambiado
+- **Vídeos: límite otra vez en 50 MB** (por defecto, en el bucket y en Ajustes del sitio). El owner puede seguir cambiándolo en *Ajustes → Envío de récords*; para pasar de 50 MB Supabase debe permitirlo (plan Pro).
+
+### Añadido
+- **Banners borrosos en el top de demons**: el top (3 por defecto) de **cada** lista (Extreme, Insane, Hard, Medium, Easy) y de **Unrated** usa la imagen del nivel como banner borroso, en la portada, en `/demons` y en `/unrated`. Se cambia o se apaga (0) en *Ajustes → Listas y apariencia*. Respeta la preferencia “banners” de cada visitante.
+- **Mensajes privados** (Mi cuenta → ✉ Mensajes): los usuarios pueden escribirse entre sí con texto, fotos y vídeos. Aviso visible de que el owner puede revisarlos. Límite por minuto y por día, interruptor global y silencios.
+- **Mensajes y regalos del owner**: en *Admin → ✉ Mensajes* el owner escribe a una persona o a **todos**, con foto, vídeo y **puntos de regalo**. Quien lo recibe pulsa *Reclamar puntos* y se suman a su jugador (una sola vez).
+- **Poderes solo del owner (chat)**: ver **todos** los mensajes privados (quién escribe a quién, con fotos y vídeos), filtrar, borrar mensajes y sus archivos, silenciar/des-silenciar usuarios, apagar los DMs, límite diario por usuario y tamaño máximo de archivos.
+
+### Requiere
+- Ejecutar `supabase/migration-v1.14.0.sql` (o el `schema.sql` completo) en Supabase **antes** de subir el código. Crea las tablas `user_messages` y `chat_mutes`, las funciones `chat_*` y el bucket privado `dav-chat`.
+
 ## v1.13.0
 
 ### Arreglado

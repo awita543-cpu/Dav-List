@@ -6,7 +6,9 @@ import { DemonDetail, type DemonInfo } from "@/components/Details";
 import { DIFFICULTIES, diffInfo, isDifficulty } from "@/lib/difficulty";
 import { fmtPoints } from "@/lib/points";
 import { safeColor } from "@/lib/perms";
-import { rowClass } from "@/lib/podium";
+import { bannerStyle } from "@/lib/banner";
+import { demonBannerTop, useBlurred } from "@/lib/blur";
+import { levelClass } from "@/lib/podium";
 import { useSiteSettings } from "@/lib/site";
 import { supabase } from "@/lib/supabase";
 
@@ -66,6 +68,10 @@ export default function DemonsPage() {
     return text ? list.filter((demon) => `${demon.name} ${demon.creator ?? ""}`.toLowerCase().includes(text)) : list;
   }, [demons, query, tab]);
 
+  const bannerN = demonBannerTop(settings.demon_banner_top_n);
+  const topCovers = useMemo(() => demons.filter((demon) => demon.difficulty === tab && (positions.get(demon.id) ?? 99) <= bannerN).map((demon) => demon.image_url), [demons, tab, positions, bannerN]);
+  const blurred = useBlurred(topCovers);
+
   return (
     <main className="shell">
       <header className="topbar">
@@ -88,9 +94,11 @@ export default function DemonsPage() {
       <div className="big-list">
         {loading ? <div className="empty panel">Cargando…</div> : filtered.slice(0, shown).map((demon) => {
           const rank = positions.get(demon.id) ?? 0;
+          const cover = demon.image_url && rank <= bannerN ? (blurred[demon.image_url] ?? demon.image_url) : null;
           return (
             <article
-              className={`big-card demon ${podiumOn ? rowClass(rank) : "clickable"}`}
+              className={`big-card demon ${levelClass(rank, podiumOn, cover)}`}
+              style={bannerStyle(cover)}
               key={demon.id}
               tabIndex={0}
               onClick={() => setOpen({ ...demon, rank })}

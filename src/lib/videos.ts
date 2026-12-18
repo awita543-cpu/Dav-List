@@ -1,4 +1,4 @@
-export const DEFAULT_MAX_VIDEO_MB = 200;
+export const DEFAULT_MAX_VIDEO_MB = 50;
 
 export function videoLimitMb(value: string | undefined): number {
   const n = Number(value);

@@ -217,3 +217,40 @@ html[data-view=mobile] .shell{max-width:560px}
 html[data-view=mobile] .hide-mobile{display:none}
 html[data-view=mobile] .stats{grid-template-columns:1fr 1fr}
 @media(min-width:701px){html[data-view=mobile] .big-card{flex-direction:column;align-items:flex-start}html[data-view=mobile] .big-thumb{width:100%;height:auto;aspect-ratio:16/9}}
+
+/* ===== v1.14 · banners borrosos (top de demons y unrated) ===== */
+.table tr.has-blur.has-banner,.big-card.has-blur.has-banner{background:linear-gradient(90deg,rgba(7,8,12,.84),rgba(7,8,12,.42)),var(--banner) center/cover no-repeat}
+.table tr.podium.has-blur.has-banner{background:linear-gradient(90deg,var(--tint),transparent 80%),linear-gradient(90deg,rgba(7,8,12,.8),rgba(7,8,12,.38)),var(--banner) center/cover no-repeat}
+.big-card.podium.has-blur.has-banner{background:linear-gradient(120deg,var(--tint),transparent 70%),linear-gradient(90deg,rgba(7,8,12,.8),rgba(7,8,12,.4)),var(--banner) center/cover no-repeat}
+html[data-banners=off] .has-blur{background-image:none!important}
+
+/* ===== v1.14 · mensajes privados ===== */
+.chat{display:grid;grid-template-columns:minmax(0,300px) minmax(0,1fr);gap:14px;align-items:start}
+@media(max-width:760px){.chat{grid-template-columns:1fr}.chat.in-thread .chat-list{display:none}.chat:not(.in-thread) .chat-thread{display:none}}
+.chat-list,.chat-thread{background:linear-gradient(145deg,#151821,#101219);border:1px solid var(--line);border-radius:14px;overflow:hidden;min-width:0}
+.chat-list-head,.chat-thread-head{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 14px;border-bottom:1px solid var(--line)}
+.chat-conv{display:flex;align-items:center;gap:10px;width:100%;padding:11px 14px;border:0;border-bottom:1px solid #ffffff0d;background:transparent;color:var(--text);text-align:left;cursor:pointer;font:inherit}
+.chat-conv:hover,.chat-conv.on{background:rgba(255,255,255,.05)}
+.chat-av{width:38px;height:38px;border-radius:50%;object-fit:cover;flex:none;background:var(--accent-bg2);display:grid;place-items:center;font-weight:800;color:var(--accent-soft)}
+.chat-conv-body{min-width:0;flex:1;display:grid;gap:2px}
+.chat-conv-body strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chat-conv-body small{color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chat-dot{min-width:20px;height:20px;padding:0 6px;border-radius:999px;background:var(--accent);color:#fff;font:700 11px 'DM Mono',monospace;display:grid;place-items:center}
+.chat-msgs{display:flex;flex-direction:column;gap:10px;padding:14px;max-height:56vh;min-height:220px;overflow:auto}
+.chat-bubble{max-width:min(86%,520px);padding:10px 12px;border-radius:14px;background:#1b1e28;border:1px solid var(--line);overflow-wrap:anywhere;white-space:pre-wrap;line-height:1.5}
+.chat-bubble.mine{align-self:flex-end;background:var(--accent-bg2);border-color:var(--accent-line)}
+.chat-bubble small{display:block;margin-top:6px;color:var(--muted);font:10px 'DM Mono',monospace}
+.chat-bubble img,.chat-bubble video{display:block;max-width:100%;max-height:320px;border-radius:10px;margin:0 0 8px;background:#000}
+.chat-gift{margin:0 0 8px;padding:12px;border-radius:12px;border:1px solid #f5c54266;background:linear-gradient(135deg,rgba(245,197,66,.18),rgba(245,197,66,.04));display:grid;gap:8px}
+.chat-gift strong{font-size:18px;color:#f5c542}
+.chat-compose{display:grid;gap:8px;padding:12px 14px;border-top:1px solid var(--line)}
+.chat-compose textarea{min-height:64px;resize:vertical}
+.chat-compose-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.chat-note{padding:9px 14px;font-size:12px;color:var(--muted);border-top:1px solid var(--line)}
+.chat-results{display:grid;gap:4px;padding:8px 10px;border-bottom:1px solid var(--line)}
+.owner-pill{display:inline-block;padding:1px 7px;margin-left:6px;border-radius:999px;border:1px solid #ff3b3b88;color:#ff6b6b;font:700 10px 'DM Mono',monospace;letter-spacing:.5px;vertical-align:middle}
+.msg-audit{display:grid;gap:10px}
+.msg-audit .manage-card{padding:12px 14px;display:grid;gap:8px}
+.msg-audit img,.msg-audit video{max-width:100%;max-height:260px;border-radius:10px;background:#000}
+.chat-back{display:none}
+@media(max-width:760px){.chat-back{display:inline-block}}
