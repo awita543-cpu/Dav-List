@@ -1,5 +1,21 @@
 # Changelog
 
+## v1.10.0
+
+### Añadido
+- **Banners en el ranking**: los jugadores del top configurado pueden poner su banner desde *Mi cuenta*. El owner puede poner o quitar el banner de cualquier jugador, aunque no esté en el top (por ejemplo, quienes hicieron runs en las demos).
+- **Bloqueo de banner**: solo el owner puede bloquear el banner de un jugador.
+- **Permiso "Poner y cambiar banners"**: los administradores no lo tienen por defecto; el owner se lo puede dar desde *Equipo*.
+- **Tamaño del top configurable**: en *Sitio* el owner elige cuántos jugadores pueden poner su banner (por defecto 3).
+- **Solicitudes con fechas de la run**: el jugador elige el nivel de la Demon List, de la lista Unrated u otro nivel que no esté en ninguna lista, e indica desde y hasta qué fecha hizo la run. Se ve en la bandeja.
+- **Lista Unrated**: nueva pestaña pública `/unrated` y pestaña *Unrated* en el panel del owner para añadir, editar, mover y borrar niveles sin rate.
+
+### Cambiado
+- Se eliminaron los comentarios del código.
+
+### Requiere
+- Ejecutar `supabase/schema.sql` completo antes de subir el código.
+
 ## v1.9.4
 
 ### Añadido (panel Owner)

@@ -15,6 +15,9 @@ export type Submission = {
   points_awarded: number | null;
   user_id: string | null;
   player_id: string | null;
+  played_from: string | null;
+  played_to: string | null;
+  level_source: string | null;
 };
 
 export type Player = {
@@ -32,6 +35,8 @@ export type Player = {
   description: string | null;
   lock_avatar: boolean;
   lock_name: boolean;
+  banner_url: string | null;
+  lock_banner: boolean;
 };
 
 export type Demon = {

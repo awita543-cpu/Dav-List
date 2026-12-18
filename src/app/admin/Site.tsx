@@ -13,7 +13,7 @@ const FIELDS: { key: SettingKey; label: string; hint: string; rows: number }[] =
   { key: "announcement", label: "ANUNCIO (opcional)", hint: "Aparece como aviso arriba del todo. Vacío = sin anuncio.", rows: 2 },
 ];
 
-const OWNER_KEYS: SettingKey[] = ["submissions_open", "signups_open", "max_per_ip", "maintenance_text", "accent_color", "discord_url", "youtube_url"];
+const OWNER_KEYS: SettingKey[] = ["submissions_open", "signups_open", "max_per_ip", "maintenance_text", "accent_color", "discord_url", "youtube_url", "banner_top_n"];
 
 export function SiteTab({ ctx }: { ctx: Ctx }) {
   const [values, setValues] = useState<Settings>(DEFAULT_SETTINGS);
@@ -75,6 +75,10 @@ export function SiteTab({ ctx }: { ctx: Ctx }) {
                   <option value="yes">Abierto</option>
                   <option value="no">Cerrado</option>
                 </select>
+              </div>
+              <div className="field">
+                <label>BANNER: JUGADORES DEL TOP QUE PUEDEN PONER EL SUYO</label>
+                <input type="number" min={1} max={100} value={values.banner_top_n} onChange={(e) => setValues({ ...values, banner_top_n: e.target.value })} />
               </div>
               <div className="field">
                 <label>MÁXIMO DE CUENTAS POR IP</label>

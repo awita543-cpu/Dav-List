@@ -37,6 +37,8 @@ alter table public.players add column if not exists name_color text;
 alter table public.players add column if not exists description text;
 alter table public.players add column if not exists lock_avatar boolean not null default false;
 alter table public.players add column if not exists lock_name boolean not null default false;
+alter table public.players add column if not exists banner_url text;
+alter table public.players add column if not exists lock_banner boolean not null default false;
 
 create table if not exists public.demons (
   id uuid primary key default gen_random_uuid(),
@@ -57,7 +59,6 @@ alter table public.demons add column if not exists difficulty text not null defa
 alter table public.demons drop constraint if exists demons_difficulty_check;
 alter table public.demons add constraint demons_difficulty_check check (difficulty in ('easy','medium','insane','extreme'));
 alter table public.demons drop constraint if exists demons_position_key;
--- v1.9.2: cada lista (extreme/insane/medium/easy) tiene su propio Top 1, Top 2...
 update public.demons d set position = r.rn
 from (select id, row_number() over (partition by difficulty order by position, created_at, id) as rn from public.demons) r
 where d.id = r.id and d.position <> r.rn;
@@ -92,6 +93,13 @@ create table if not exists public.submissions (
 );
 alter table public.submissions add column if not exists user_id uuid references auth.users(id) on delete set null;
 alter table public.submissions add column if not exists player_id uuid references public.players(id) on delete set null;
+alter table public.submissions add column if not exists played_from date;
+alter table public.submissions add column if not exists played_to date;
+alter table public.submissions add column if not exists level_source text not null default 'list';
+alter table public.submissions drop constraint if exists submissions_level_source_check;
+alter table public.submissions add constraint submissions_level_source_check check (level_source in ('list','unrated','custom'));
+alter table public.submissions drop constraint if exists submissions_played_range_check;
+alter table public.submissions add constraint submissions_played_range_check check (played_from is null or played_to is null or played_to >= played_from);
 alter table public.submissions alter column description set default '';
 alter table public.submissions drop constraint if exists submissions_description_check;
 alter table public.submissions add constraint submissions_description_check check (char_length(description) <= 1500);
@@ -132,6 +140,7 @@ returns jsonb language sql immutable as $$
     'ban_players', false,
     'delete_players', false,
     'edit_profiles', false,
+    'edit_banners', false,
     'review_submissions', true,
     'manage_completions', true,
     'add_demons', false,
@@ -322,6 +331,33 @@ drop policy if exists "Site editors write settings" on public.site_settings;
 create policy "Site editors write settings" on public.site_settings for all to authenticated
   using (public.has_perm('manage_site')) with check (public.has_perm('manage_site'));
 
+create table if not exists public.unrated_levels (
+  id uuid primary key default gen_random_uuid(),
+  name text not null unique check (char_length(name) between 1 and 100),
+  creator text,
+  position integer not null default 0,
+  image_url text,
+  description text,
+  created_at timestamptz not null default now()
+);
+
+create or replace function public.banner_top_n()
+returns integer language sql stable security definer set search_path = public as $$
+  select coalesce((select nullif(value, '')::integer from public.site_settings where key = 'banner_top_n'), 3);
+$$;
+
+create or replace function public.player_rank_of(p_id uuid)
+returns integer language plpgsql stable security definer set search_path = public as $$
+declare v_rank integer;
+begin
+  select r.rn::integer into v_rank from (
+    select id, row_number() over (order by points desc, completions desc, username asc) as rn
+    from public.player_rankings
+  ) r where r.id = p_id;
+  return coalesce(v_rank, 2147483647);
+end;
+$$;
+
 create or replace function public.players_guard()
 returns trigger language plpgsql set search_path = public as $$
 declare
@@ -346,6 +382,9 @@ begin
     if new.is_banned and not public.has_perm('ban_players') then
       raise exception 'No tienes permiso para banear jugadores';
     end if;
+    if (new.banner_url is not null or new.lock_banner) and not public.has_perm('edit_banners') then
+      raise exception 'No tienes permiso para poner banners';
+    end if;
     return new;
   elsif tg_op = 'DELETE' then
     if not public.has_perm('delete_players') then
@@ -363,6 +402,15 @@ begin
   if (new.lock_avatar is distinct from old.lock_avatar or new.lock_name is distinct from old.lock_name)
      and not public.has_perm('edit_profiles') then
     raise exception 'No tienes permiso para bloquear la foto o el nombre';
+  end if;
+  if new.lock_banner is distinct from old.lock_banner and not public.is_owner() then
+    raise exception 'Solo el owner puede bloquear el banner';
+  end if;
+  if new.banner_url is distinct from old.banner_url then
+    if not (public.has_perm('edit_banners')
+            or (v_self and not old.lock_banner and public.player_rank_of(old.id) <= public.banner_top_n())) then
+      raise exception 'No puedes cambiar el banner de este jugador';
+    end if;
   end if;
   if (new.username is distinct from old.username or new.country is distinct from old.country
       or new.country_code is distinct from old.country_code) and not public.has_perm('edit_player_name') then
@@ -502,13 +550,14 @@ select p.id, p.username, p.country, p.country_code, p.avatar_url,
   count(c.id)::integer as completions,
   p.name_color, p.description,
   pr.role_label, pr.role_color,
-  (pr.user_id is not null) as verified
+  (pr.user_id is not null) as verified,
+  p.banner_url
 from public.players p
 left join public.completions c on c.player_id=p.id and c.status='approved' and c.progress=100
 left join public.demons d on d.id=c.demon_id and d.is_active=true
 left join public.profiles pr on pr.linked_player_id = p.id and not (pr.is_banned and (pr.banned_until is null or pr.banned_until > now()))
 where (p.is_banned=false or (p.ban_until is not null and p.ban_until <= now()))
-group by p.id,p.username,p.country,p.country_code,p.avatar_url,p.manual_points,p.name_color,p.description,pr.role_label,pr.role_color,pr.user_id
+group by p.id,p.username,p.country,p.country_code,p.avatar_url,p.manual_points,p.name_color,p.description,pr.role_label,pr.role_color,pr.user_id,p.banner_url
 order by points desc,completions desc,p.username asc;
 
 grant select on public.player_rankings to anon, authenticated;
@@ -518,6 +567,16 @@ grant insert,update,delete on public.players,public.demons,public.completions to
 grant select,insert,update,delete on public.staff to authenticated;
 grant select,update on public.profiles to authenticated;
 grant select on public.site_settings to anon, authenticated;
+
+alter table public.unrated_levels enable row level security;
+drop policy if exists "Public reads unrated" on public.unrated_levels;
+create policy "Public reads unrated" on public.unrated_levels for select to anon, authenticated using (true);
+drop policy if exists "Owner writes unrated" on public.unrated_levels;
+create policy "Owner writes unrated" on public.unrated_levels for all to authenticated
+  using (public.is_owner()) with check (public.is_owner());
+grant select on public.unrated_levels to anon, authenticated;
+grant insert, update, delete on public.unrated_levels to authenticated;
+grant execute on function public.player_rank_of(uuid), public.banner_top_n() to anon, authenticated;
 grant insert,update,delete on public.site_settings to authenticated;
 grant insert (player_name,country,demon_name,description,video_path,video_url) on public.submissions to anon,authenticated;
 grant select,update on public.submissions to authenticated;

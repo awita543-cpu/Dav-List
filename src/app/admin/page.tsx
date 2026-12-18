@@ -14,9 +14,10 @@ import { PlayersTab } from "./Players";
 import { OwnerTab } from "./OwnerTab";
 import { SiteTab } from "./Site";
 import { TeamTab } from "./Team";
+import { UnratedTab } from "./Unrated";
 import type { Completion, Ctx, Demon, Player, Ranked, Submission, VideoLinks } from "./types";
 
-type Tab = "inbox" | "players" | "demons" | "add" | "team" | "accounts" | "site" | "owner";
+type Tab = "inbox" | "players" | "demons" | "add" | "team" | "accounts" | "site" | "unrated" | "owner";
 
 type Flash = { kind: "ok" | "error"; text: string };
 
@@ -53,7 +54,7 @@ export default function Admin() {
       db.from("submissions").select("*").order("submitted_at", { ascending: false }),
       db
         .from("players")
-        .select("id,username,country,country_code,manual_points,avatar_url,is_banned,ban_until,ban_reason,created_by,name_color,description,lock_avatar,lock_name")
+        .select("id,username,country,country_code,manual_points,avatar_url,is_banned,ban_until,ban_reason,created_by,name_color,description,lock_avatar,lock_name,banner_url,lock_banner")
         .order("username"),
       db.from("demons").select("id,name,position,creator,points,image_url,is_active,name_color,creator_color,description,difficulty").order("position"),
       db.from("completions").select("player_id,demon_id").eq("status", "approved"),
@@ -171,6 +172,7 @@ export default function Admin() {
     { id: "team", label: "Equipo", show: !!me?.is_owner },
     { id: "accounts", label: "Cuentas", show: !!me?.is_owner },
     { id: "site", label: "Sitio", show: can("manage_site") },
+    { id: "unrated", label: "Unrated", show: !!me?.is_owner },
     { id: "owner", label: "Owner", show: !!me?.is_owner },
   ];
   const tabs = allTabs.filter((item) => item.show);
@@ -263,6 +265,7 @@ export default function Admin() {
           {activeTab === "team" && <TeamTab ctx={ctx} session={session} />}
           {activeTab === "accounts" && <AccountsTab ctx={ctx} players={players} session={session} />}
           {activeTab === "site" && <SiteTab ctx={ctx} />}
+          {activeTab === "unrated" && <UnratedTab ctx={ctx} />}
           {activeTab === "owner" && <OwnerTab ctx={ctx} />}
 
           <div className="top-gap">

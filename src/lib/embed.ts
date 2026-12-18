@@ -1,4 +1,3 @@
-// Convierte un enlace de vídeo en una URL incrustable (iframe). Devuelve null si no se reconoce.
 export type Embed = { src: string; vertical: boolean };
 
 export function embedFor(raw: string | null | undefined): Embed | null {

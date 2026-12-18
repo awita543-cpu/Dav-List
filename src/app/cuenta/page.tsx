@@ -8,6 +8,8 @@ import { CountryLabel } from "@/components/Flag";
 import { countryByCode } from "@/lib/countries";
 import { errorMessage } from "@/lib/format";
 import { ImagePicker } from "@/components/ImagePicker";
+import { EMPTY_RUN, RunFields, runPayload, validateRun, type RunValue } from "@/components/RunFields";
+import { bannerTop } from "@/lib/banner";
 import { uploadImage } from "@/lib/images";
 import { banActive, banText, safeColor } from "@/lib/perms";
 import { useSiteSettings } from "@/lib/site";
@@ -22,7 +24,7 @@ type Profile = {
   banned_until: string | null;
   ban_reason: string | null;
 };
-type Me = { id: string; username: string; country: string | null; country_code: string | null; avatar_url: string | null; lock_avatar: boolean; lock_name: boolean };
+type Me = { id: string; username: string; country: string | null; country_code: string | null; avatar_url: string | null; lock_avatar: boolean; lock_name: boolean; banner_url: string | null; lock_banner: boolean };
 type Mine = { id: string; demon_name: string; status: string; submitted_at: string; review_note: string | null; points_awarded: number | null };
 
 export default function Account() {
@@ -33,7 +35,6 @@ export default function Account() {
   const [me, setMe] = useState<Me | null>(null);
   const [stats, setStats] = useState<{ rank: number; points: number } | null>(null);
   const [mine, setMine] = useState<Mine[]>([]);
-  const [demons, setDemons] = useState<string[]>([]);
   const [mode, setMode] = useState<"login" | "signup">("login");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -42,7 +43,7 @@ export default function Account() {
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const [demonName, setDemonName] = useState("");
+  const [run, setRun] = useState<RunValue>(EMPTY_RUN);
   const [description, setDescription] = useState("");
   const [videoUrl, setVideoUrl] = useState("");
   const [video, setVideo] = useState<File | null>(null);
@@ -72,18 +73,16 @@ export default function Account() {
     setProfile(prof);
     setUsername(prof?.username ?? "");
     if (prof?.linked_player_id) {
-      const [player, rankings, subs, dm] = await Promise.all([
-        db.from("players").select("id,username,country,country_code,avatar_url,lock_avatar,lock_name").eq("id", prof.linked_player_id).maybeSingle(),
+      const [player, rankings, subs] = await Promise.all([
+        db.from("players").select("id,username,country,country_code,avatar_url,lock_avatar,lock_name,banner_url,lock_banner").eq("id", prof.linked_player_id).maybeSingle(),
         db.from("player_rankings").select("id,points").order("points", { ascending: false }).order("completions", { ascending: false }).order("username", { ascending: true }),
         db.from("submissions").select("id,demon_name,status,submitted_at,review_note,points_awarded").eq("user_id", session.user.id).order("submitted_at", { ascending: false }),
-        db.from("demons").select("name").eq("is_active", true).order("position"),
       ]);
       setMe((player.data as Me | null) ?? null);
       const list = (rankings.data ?? []) as { id: string; points: number }[];
       const index = list.findIndex((row) => row.id === prof.linked_player_id);
       setStats(index >= 0 ? { rank: index + 1, points: Number(list[index].points) } : null);
       setMine((subs.data ?? []) as Mine[]);
-      setDemons(((dm.data ?? []) as { name: string }[]).map((row) => row.name));
     } else {
       setMe(null);
       setStats(null);
@@ -179,6 +178,24 @@ export default function Account() {
     }
   }
 
+  async function changeBanner(file: File | null) {
+    if (!db || !session || !me || !file) return;
+    setError("");
+    setMessage("");
+    setBusy(true);
+    try {
+      const url = await uploadImage(file, "avatars", session.user.id);
+      const { error: failure } = await db.from("players").update({ banner_url: url }).eq("id", me.id);
+      if (failure) throw failure;
+      setMessage("Banner actualizado.");
+      await load();
+    } catch (failure) {
+      setError(errorMessage(failure));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function saveName(event: FormEvent) {
     event.preventDefault();
     if (!db || !me) return;
@@ -206,6 +223,8 @@ export default function Account() {
     setError("");
     if (site.submissions_open === "no") return setError("Los envíos de récords están cerrados por ahora.");
     setMessage("");
+    const runError = validateRun(run);
+    if (runError) return setError(runError);
     if (!video && !videoUrl.trim()) return setError("Adjunta un vídeo o pega un enlace de prueba.");
     if (video && (!video.type.startsWith("video/") || video.size > 50 * 1024 * 1024)) return setError("El archivo debe ser un vídeo de máximo 50 MB.");
     setBusy(true);
@@ -220,14 +239,14 @@ export default function Account() {
       const { error: failure } = await db.from("submissions").insert({
         player_name: me.username,
         country: me.country,
-        demon_name: demonName.trim(),
+        ...runPayload(run),
         description: description.trim(),
         video_path: videoPath,
         video_url: videoUrl.trim() || null,
       });
       if (failure) throw failure;
       setMessage("Solicitud enviada. El equipo la revisará y, si la aprueba, te sumará los puntos.");
-      setDemonName("");
+      setRun(EMPTY_RUN);
       setDescription("");
       setVideoUrl("");
       setVideo(null);
@@ -341,15 +360,28 @@ export default function Account() {
                 <div className="big-points">{stats ? stats.points.toLocaleString("es-CO") : 0}<small>PUNTOS · {stats ? `#${stats.rank}` : "—"}</small></div>
               </div>
 
+              <div className="form-card" style={{ marginBottom: 18 }}>
+                <h3>Banner del ranking</h3>
+                {me.lock_banner ? (
+                  <p className="muted">🔒 El owner bloqueó tu banner.</p>
+                ) : stats && stats.rank <= bannerTop(site.banner_top_n) ? (
+                  <>
+                    {me.banner_url && <img className="preview wide" src={me.banner_url} alt="" />}
+                    <label className="upload-label">
+                      {me.banner_url ? "Cambiar banner" : "Poner banner"}
+                      <input type="file" accept="image/png,image/jpeg,image/webp" disabled={busy} onChange={(e) => { changeBanner(e.target.files?.[0] ?? null); e.target.value = ""; }} />
+                    </label>
+                  </>
+                ) : (
+                  <p className="muted">Solo los {bannerTop(site.banner_top_n)} primeros del ranking pueden poner su banner. El owner también puede ponértelo.</p>
+                )}
+              </div>
+
               <div className="form-card submit-card">
                 <h3>Solicitar puntos</h3>
                 <p className="muted">Envía la prueba de un nivel que pasaste. Si el equipo la aprueba, se suman los puntos de ese nivel a tu cuenta.</p>
                 <form onSubmit={sendRequest}>
-                  <div className="field">
-                    <label>NIVEL COMPLETADO *</label>
-                    <input list="demon-names" value={demonName} onChange={(e) => setDemonName(e.target.value)} required maxLength={100} placeholder="Elige o escribe el nombre del demon" />
-                    <datalist id="demon-names">{demons.map((name) => <option key={name} value={name} />)}</datalist>
-                  </div>
+                  <RunFields value={run} onChange={setRun} />
                   <div className="field">
                     <label>VÍDEO DESDE TU DISPOSITIVO</label>
                     <input id="req-video" type="file" accept="video/mp4,video/webm,video/quicktime,.mp4,.webm,.mov" onChange={(e) => setVideo(e.target.files?.[0] ?? null)} />

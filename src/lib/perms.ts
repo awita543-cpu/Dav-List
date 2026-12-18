@@ -1,6 +1,6 @@
 export type PermKey =
   | "add_players" | "edit_player_name" | "edit_own_player_photo" | "edit_any_player_photo"
-  | "manage_points" | "move_rank" | "ban_players" | "delete_players" | "edit_profiles"
+  | "manage_points" | "move_rank" | "ban_players" | "delete_players" | "edit_profiles" | "edit_banners"
   | "review_submissions" | "manage_completions"
   | "add_demons" | "edit_demons" | "delete_demons"
   | "manage_site";
@@ -17,6 +17,7 @@ export const PERMISSIONS: { key: PermKey; label: string; hint: string; group: st
   { key: "ban_players", label: "Banear jugadores", hint: "Baneo permanente o temporal.", group: "Jugadores" },
   { key: "delete_players", label: "Eliminar jugadores", hint: "Borrado definitivo.", group: "Jugadores" },
   { key: "edit_profiles", label: "Color y descripción de jugadores", hint: "Personalizar la ficha pública.", group: "Jugadores" },
+  { key: "edit_banners", label: "Poner y cambiar banners", hint: "Banner de cualquier jugador, aunque no esté en el top.", group: "Jugadores" },
   { key: "review_submissions", label: "Revisar la bandeja", hint: "Ver vídeos, aprobar y rechazar envíos.", group: "Récords" },
   { key: "manage_completions", label: "Gestionar completaciones", hint: "Añadir o quitar completaciones de un nivel.", group: "Récords" },
   { key: "add_demons", label: "Añadir demons", hint: "Crear niveles nuevos.", group: "Demons" },

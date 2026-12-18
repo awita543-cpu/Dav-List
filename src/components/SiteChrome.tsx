@@ -4,7 +4,6 @@ import { useEffect } from "react";
 import { HEX } from "@/lib/perms";
 import { useSiteSettings } from "@/lib/site";
 
-// Aplica el color de acento elegido por el owner y muestra el aviso de mantenimiento.
 export function SiteChrome() {
   const settings = useSiteSettings();
   useEffect(() => {

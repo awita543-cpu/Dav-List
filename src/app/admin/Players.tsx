@@ -78,6 +78,8 @@ function PlayerCard({ ctx, player, rank, points }: PlayerCardProps) {
   const [description, setDescription] = useState(player.description ?? "");
   const [lockAvatar, setLockAvatar] = useState(player.lock_avatar);
   const [lockName, setLockName] = useState(player.lock_name);
+  const [bannerFile, setBannerFile] = useState<File | null>(null);
+  const [lockBanner, setLockBanner] = useState(player.lock_banner);
   const baseline = points !== null ? points - player.manual_points : 0;
   const busy = ctx.busy === player.id;
   const banned = banActive(player);
@@ -85,17 +87,20 @@ function PlayerCard({ ctx, player, rank, points }: PlayerCardProps) {
   const canPhoto = ctx.can("edit_any_player_photo") || (ctx.can("edit_own_player_photo") && player.created_by === ctx.userId);
   const canProfile = ctx.can("edit_profiles");
   const canPoints = ctx.can("manage_points");
+  const canBanner = ctx.can("edit_banners");
+  const isOwner = ctx.me.is_owner;
 
   useEffect(() => {
     setColor(player.name_color ?? "");
     setDescription(player.description ?? "");
     setLockAvatar(player.lock_avatar);
     setLockName(player.lock_name);
+    setLockBanner(player.lock_banner);
     setName(player.username);
     setCode(initialCode);
     setRankInput(rank ? String(rank) : "");
     setTotalInput(points !== null ? String(points) : "");
-  }, [player.username, initialCode, rank, points, player.name_color, player.description, player.lock_avatar, player.lock_name]);
+  }, [player.username, initialCode, rank, points, player.name_color, player.description, player.lock_avatar, player.lock_name, player.lock_banner]);
 
   const updatePlayer = (values: Record<string, unknown>, text: string) =>
     ctx.run(player.id, async () => {
@@ -122,10 +127,13 @@ function PlayerCard({ ctx, player, rank, points }: PlayerCardProps) {
         values.lock_avatar = lockAvatar;
         values.lock_name = lockName;
       }
+      if (canBanner && bannerFile) values.banner_url = await uploadImage(bannerFile, "avatars");
+      if (isOwner) values.lock_banner = lockBanner;
       if (!Object.keys(values).length) throw new Error("No tienes permiso para modificar este jugador.");
       const { error } = await ctx.db.from("players").update(values).eq("id", player.id);
       if (error) throw error;
       setFile(null);
+      setBannerFile(null);
       return "Jugador actualizado.";
     });
   };
@@ -243,11 +251,27 @@ function PlayerCard({ ctx, player, rank, points }: PlayerCardProps) {
               </div>
             </>
           )}
-          {(canName || canPhoto || canProfile) && (
+          {canBanner ? (
+            <ImagePicker label="BANNER DEL RANKING" file={bannerFile} currentUrl={player.banner_url} onChange={setBannerFile} wide />
+          ) : (
+            <p className="muted help">🔒 Solo el owner (o quien tenga el permiso) puede cambiar el banner de este jugador.</p>
+          )}
+          {isOwner && (
+            <label className="check">
+              <input type="checkbox" checked={lockBanner} onChange={(event) => setLockBanner(event.target.checked)} />
+              🔒 Bloquear el banner: el jugador (si tiene cuenta) no podrá cambiarlo
+            </label>
+          )}
+          {(canName || canPhoto || canProfile || canBanner || isOwner) && (
             <div className="action-row">
               <button className="primary" disabled={busy} onClick={save}>
                 {busy ? "Guardando…" : "Guardar cambios"}
               </button>
+              {canBanner && player.banner_url && (
+                <button className="secondary" disabled={busy} onClick={() => updatePlayer({ banner_url: null }, "Banner eliminado.")}>
+                  Quitar banner
+                </button>
+              )}
               {canPhoto && player.avatar_url && (
                 <button className="secondary" disabled={busy} onClick={() => updatePlayer({ avatar_url: null }, "Foto eliminada.")}>
                   Quitar foto actual

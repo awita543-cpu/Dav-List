@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { CountryLabel } from "@/components/Flag";
 import { PlayerName } from "@/components/PlayerName";
+import { bannerStyle } from "@/lib/banner";
 import { supabase } from "@/lib/supabase";
 
 type Player = {
@@ -19,6 +20,7 @@ type Player = {
   role_label: string | null;
   role_color: string | null;
   verified: boolean;
+  banner_url: string | null;
 };
 
 const PAGE = 20;
@@ -37,7 +39,7 @@ export default function PlayersPage() {
     }
     supabase
       .from("player_rankings")
-      .select("id,username,country,country_code,avatar_url,points,completions,name_color,description,role_label,role_color,verified")
+      .select("id,username,country,country_code,avatar_url,points,completions,name_color,description,role_label,role_color,verified,banner_url")
       .then(({ data, error: failure }) => {
         if (failure) setError("No se pudo cargar el ranking.");
         setPlayers((data ?? []) as Player[]);
@@ -65,7 +67,7 @@ export default function PlayersPage() {
       {error && <div className="notice">{error}</div>}
       <div className="big-list">
         {loading ? <div className="empty panel">Cargando…</div> : filtered.slice(0, shown).map((player) => (
-          <article className="big-card" key={player.id}>
+          <article className={`big-card${player.banner_url ? " has-banner" : ""}`} style={bannerStyle(player.banner_url)} key={player.id}>
             <span className="big-rank">#{String(player.rank).padStart(2, "0")}</span>
             {player.avatar_url ? <img className="big-avatar" src={player.avatar_url} alt="" /> : <span className="big-avatar blank">{player.username.slice(0, 1).toUpperCase()}</span>}
             <div className="big-body">

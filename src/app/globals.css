@@ -124,3 +124,8 @@ textarea{font:inherit;resize:vertical}.field textarea{width:100%;background:#090
 .audit-list{display:grid;gap:8px;margin:10px 0;max-height:360px;overflow:auto}
 .audit-row{display:grid;gap:2px;padding:9px 11px;border:1px solid var(--line);border-radius:9px;background:#0d0f15;font-size:13px}
 .danger-zone{border-color:#5b2530}
+
+.table tr.has-banner,.big-card.has-banner{background:linear-gradient(90deg,rgba(7,8,12,.94),rgba(7,8,12,.58)),var(--banner) center/cover no-repeat}
+.table tr.has-banner td{background:transparent}
+.run-meta{margin:6px 0;font-size:13px}
+.preview.wide{max-width:100%;height:auto;aspect-ratio:16/5;object-fit:cover;border-radius:10px;margin-bottom:10px}

@@ -51,7 +51,6 @@ export function Inbox({ ctx, submissions, players, demons, videoLinks }: InboxPr
         if (error) throw error;
         playerId = data.id as string;
       }
-      // El nivel es opcional: si existe se registra el récord; si no, solo se dan los puntos.
       const demon = demons.find((entry) => entry.name.toLowerCase() === item.demon_name.trim().toLowerCase());
       const moment = new Date().toISOString();
       if (demon) {
@@ -69,7 +68,6 @@ export function Inbox({ ctx, submissions, players, demons, videoLinks }: InboxPr
         );
         if (completion.error) throw completion.error;
       }
-      // El nivel ya suma sus puntos solo; el resto (o todo, si no hay nivel) va a puntos manuales.
       const extra = points - (demon ? demon.points : 0);
       if (extra !== 0) {
         if (!ctx.can("manage_points")) throw new Error("No tienes permiso para dar puntos distintos a los del nivel.");
@@ -132,6 +130,10 @@ export function Inbox({ ctx, submissions, players, demons, videoLinks }: InboxPr
                 </small>
               </div>
             </div>
+            <p className="muted run-meta">
+              {item.level_source === "unrated" ? "Nivel unrated" : item.level_source === "custom" ? "Nivel fuera de la lista" : "Nivel de la Demon List"}
+              {item.played_from || item.played_to ? ` · Run hecha ${item.played_from ? `desde ${new Date(`${item.played_from}T00:00:00`).toLocaleDateString("es-CO")}` : ""}${item.played_to ? ` hasta ${new Date(`${item.played_to}T00:00:00`).toLocaleDateString("es-CO")}` : ""}` : " · Sin fechas indicadas"}
+            </p>
             {item.description ? <p>{item.description}</p> : <p className="muted">Sin descripción.</p>}
             <div className="evidence-links">
               {item.video_path && !videoLinks[item.id] && <span className="muted">Cargando vídeo…</span>}
