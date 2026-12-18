@@ -1,5 +1,52 @@
 # Changelog
 
+## v1.9.1
+
+### Añadido
+- **Créditos editables con colores y enlaces**: en *Sitio* el editor de créditos tiene selector de color (pinta el texto seleccionado), botón para convertir texto en enlace y vista previa en vivo.
+- **Botón “Download mod”** rojo y resaltado en la portada, con enlace editable desde *Sitio*. Por defecto lleva a la última versión de AfterDav en GitHub.
+- Créditos por defecto: Creador del mod y de la lista: DavStudio · Mod: AfterDav (en rojo, con enlace).
+
+## v1.9.0
+
+### Añadido
+- **Última conexión**: en *Cuentas* cada cuenta muestra “Conexión: hace X” y la fecha exacta. Las que llevan 7 días o más sin entrar llevan la etiqueta INACTIVA. Filtro por 7 o 30 días de inactividad.
+- **Borrar cuentas** (solo owner): borrar una cuenta cuando quieras, con o sin su jugador del ranking. También hay un botón para borrar de golpe todas las cuentas inactivas del filtro.
+- **Borrado automático** (solo owner): desactivado, tras 7 días o tras 30 días sin conectarse. Corre una vez al día. Nunca borra al owner, a los administradores ni a cuentas baneadas.
+- **El jugador puede cambiar su nombre** desde `/cuenta`, y poner o cambiar su foto. Al crear la cuenta también puede subir su foto.
+- **Bloquear el nombre**: en *Jugadores* el owner activa “🔒 Bloquear el nombre”, igual que el bloqueo de foto.
+
+### Requiere
+- Ejecutar de nuevo `supabase/schema.sql` completo.
+- Variable `CRON_SECRET` en Vercel (cualquier clave larga) para el borrado automático, y Redeploy.
+
+## v1.8.1
+
+### Añadido
+- **Máximo 3 cuentas por IP**. El registro ahora pasa por el servidor (`/api/signup`), que cuenta las cuentas creadas desde la misma conexión. La IP se guarda solo como hash. Al borrar una cuenta se libera su cupo. Las IPv6 se agrupan por bloque /64.
+
+### Corregido
+- Error “email rate limit exceeded” al crear cuentas o volver a entrar: el registro ya no envía correo de confirmación (la cuenta se crea verificada), así que no se gasta el límite de emails de Supabase.
+
+### Requiere
+- Ejecutar de nuevo `supabase/schema.sql` completo.
+- `SUPABASE_SERVICE_ROLE_KEY` configurada en Vercel (ahora también la usa el registro).
+
+## v1.8.0
+
+### Añadido
+- **Listas por dificultad**: Extreme, Insane, Medium y Easy. En la portada y en `/demons` hay pestañas para cambiar de lista, y cada nivel muestra su dificultad al lado del nombre.
+- **Mover niveles de lista**: en *Demons* (admin) cada nivel tiene el selector “Mover a la lista” que se guarda al instante. Sirve para pasar a Insane los que se pusieron en Extreme por error. También hay filtros por dificultad con contador.
+- Al **añadir un nivel** se elige directamente su lista.
+- Cambiar la dificultad lo puede hacer el owner y cualquier administrador con el permiso “Editar demons” (se hace cumplir en la base de datos).
+
+### Cambiado
+- Todos los niveles que ya existían quedan en **Extreme**.
+- La posición dentro de cada lista se cuenta por separado (#01 de Insane, #01 de Extreme…).
+
+### Requiere
+- Ejecutar de nuevo `supabase/schema.sql` completo.
+
 ## v1.7.0
 
 ### Añadido

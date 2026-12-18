@@ -36,6 +36,7 @@ alter table public.players add column if not exists created_by uuid;
 alter table public.players add column if not exists name_color text;
 alter table public.players add column if not exists description text;
 alter table public.players add column if not exists lock_avatar boolean not null default false;
+alter table public.players add column if not exists lock_name boolean not null default false;
 
 create table if not exists public.demons (
   id uuid primary key default gen_random_uuid(),
@@ -52,6 +53,9 @@ alter table public.demons add column if not exists name_color text;
 alter table public.demons add column if not exists creator_color text;
 alter table public.demons add column if not exists description text;
 alter table public.demons add column if not exists created_by uuid;
+alter table public.demons add column if not exists difficulty text not null default 'extreme';
+alter table public.demons drop constraint if exists demons_difficulty_check;
+alter table public.demons add constraint demons_difficulty_check check (difficulty in ('easy','medium','insane','extreme'));
 alter table public.demons drop constraint if exists demons_position_key;
 alter table public.demons add constraint demons_position_key unique (position) deferrable initially immediate;
 
@@ -351,8 +355,9 @@ begin
     where p.user_id = uid and p.linked_player_id = old.id
       and not (p.is_banned and (p.banned_until is null or p.banned_until > now()))
   );
-  if new.lock_avatar is distinct from old.lock_avatar and not public.has_perm('edit_profiles') then
-    raise exception 'No tienes permiso para bloquear la foto';
+  if (new.lock_avatar is distinct from old.lock_avatar or new.lock_name is distinct from old.lock_name)
+     and not public.has_perm('edit_profiles') then
+    raise exception 'No tienes permiso para bloquear la foto o el nombre';
   end if;
   if (new.username is distinct from old.username or new.country is distinct from old.country
       or new.country_code is distinct from old.country_code) and not public.has_perm('edit_player_name') then
@@ -538,6 +543,7 @@ create index if not exists completions_demon_status_idx on public.completions(de
 create index if not exists submissions_status_date_idx on public.submissions(status,submitted_at desc);
 
 drop function if exists public.demon_insert(text, text, integer, integer, text, boolean);
+drop function if exists public.demon_insert(text, text, integer, integer, text, boolean, text, text, text);
 
 create or replace function public.demon_insert(
   p_name text,
@@ -548,7 +554,8 @@ create or replace function public.demon_insert(
   p_active boolean default true,
   p_description text default null,
   p_name_color text default null,
-  p_creator_color text default null
+  p_creator_color text default null,
+  p_difficulty text default 'extreme'
 ) returns uuid
 language plpgsql security definer set search_path = public as $$
 declare
@@ -562,9 +569,10 @@ begin
   select coalesce(max(position), 0) into last_position from public.demons;
   target := least(greatest(coalesce(p_position, last_position + 1), 1), last_position + 1);
   update public.demons set position = position + 1 where position >= target;
-  insert into public.demons (name, creator, position, points, image_url, is_active, description, name_color, creator_color, created_by)
+  insert into public.demons (name, creator, position, points, image_url, is_active, description, name_color, creator_color, difficulty, created_by)
   values (trim(p_name), nullif(trim(p_creator), ''), target, greatest(p_points, 0), p_image_url, coalesce(p_active, true),
-          nullif(trim(p_description), ''), nullif(trim(p_name_color), ''), nullif(trim(p_creator_color), ''), auth.uid())
+          nullif(trim(p_description), ''), nullif(trim(p_name_color), ''), nullif(trim(p_creator_color), ''),
+          case when p_difficulty in ('easy','medium','insane','extreme') then p_difficulty else 'extreme' end, auth.uid())
   returning id into new_id;
   perform set_config('dav.bypass', '', true);
   return new_id;
@@ -656,11 +664,84 @@ begin
 end;
 $$;
 
-revoke execute on function public.demon_insert(text, text, integer, integer, text, boolean, text, text, text) from public, anon;
+revoke execute on function public.demon_insert(text, text, integer, integer, text, boolean, text, text, text, text) from public, anon;
 revoke execute on function public.demon_move(uuid, integer) from public, anon;
 revoke execute on function public.demon_delete(uuid) from public, anon;
 revoke execute on function public.player_set_rank(uuid, integer) from public, anon;
-grant execute on function public.demon_insert(text, text, integer, integer, text, boolean, text, text, text) to authenticated;
+grant execute on function public.demon_insert(text, text, integer, integer, text, boolean, text, text, text, text) to authenticated;
 grant execute on function public.demon_move(uuid, integer) to authenticated;
 grant execute on function public.demon_delete(uuid) to authenticated;
 grant execute on function public.player_set_rank(uuid, integer) to authenticated;
+
+create table if not exists public.signup_ips (
+  id uuid primary key default gen_random_uuid(),
+  ip_hash text not null,
+  user_id uuid not null references auth.users(id) on delete cascade,
+  created_at timestamptz not null default now()
+);
+create index if not exists signup_ips_hash_idx on public.signup_ips(ip_hash);
+alter table public.signup_ips enable row level security;
+revoke all on public.signup_ips from anon, authenticated;
+
+alter table public.profiles add column if not exists last_seen_at timestamptz not null default now();
+create index if not exists profiles_last_seen_idx on public.profiles(last_seen_at);
+
+create or replace function public.touch_seen()
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  if auth.uid() is null then return; end if;
+  perform set_config('dav.bypass', '1', true);
+  update public.profiles set last_seen_at = now()
+  where user_id = auth.uid() and last_seen_at < now() - interval '5 minutes';
+  perform set_config('dav.bypass', '', true);
+end;
+$$;
+revoke execute on function public.touch_seen() from public, anon;
+grant execute on function public.touch_seen() to authenticated;
+
+create table if not exists public.app_config (
+  key text primary key,
+  value text not null default ''
+);
+alter table public.app_config enable row level security;
+drop policy if exists "Owner manages app config" on public.app_config;
+create policy "Owner manages app config" on public.app_config for all to authenticated
+  using (public.is_owner()) with check (public.is_owner());
+revoke all on public.app_config from anon;
+grant select, insert, update, delete on public.app_config to authenticated;
+
+alter table public.completions drop constraint if exists completions_reviewed_by_fkey;
+alter table public.completions add constraint completions_reviewed_by_fkey
+  foreign key (reviewed_by) references auth.users(id) on delete set null;
+alter table public.submissions drop constraint if exists submissions_reviewed_by_fkey;
+alter table public.submissions add constraint submissions_reviewed_by_fkey
+  foreign key (reviewed_by) references auth.users(id) on delete set null;
+
+create or replace function public.rename_me(p_name text)
+returns void language plpgsql security definer set search_path = public as $$
+declare
+  v_name text := trim(p_name);
+  prof public.profiles;
+  v_lock boolean;
+begin
+  if auth.uid() is null then raise exception 'Inicia sesión primero'; end if;
+  select * into prof from public.profiles where user_id = auth.uid();
+  if not found or prof.linked_player_id is null then raise exception 'Aún no tienes jugador en el ranking'; end if;
+  if prof.is_banned and (prof.banned_until is null or prof.banned_until > now()) then
+    raise exception 'Tu cuenta está baneada';
+  end if;
+  select lock_name into v_lock from public.players where id = prof.linked_player_id;
+  if coalesce(v_lock, false) then raise exception 'El owner bloqueó el cambio de nombre de tu cuenta'; end if;
+  if char_length(v_name) not between 2 and 30 then raise exception 'El nombre debe tener entre 2 y 30 caracteres'; end if;
+  if exists (select 1 from public.players where lower(username) = lower(v_name) and id <> prof.linked_player_id)
+     or exists (select 1 from public.profiles where lower(username) = lower(v_name) and user_id <> auth.uid()) then
+    raise exception 'Ese nombre ya está en uso';
+  end if;
+  perform set_config('dav.bypass', '1', true);
+  update public.players set username = v_name where id = prof.linked_player_id;
+  update public.profiles set username = v_name where user_id = auth.uid();
+  perform set_config('dav.bypass', '', true);
+end;
+$$;
+revoke execute on function public.rename_me(text) from public, anon;
+grant execute on function public.rename_me(text) to authenticated;

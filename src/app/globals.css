@@ -101,3 +101,12 @@ textarea{font:inherit;resize:vertical}.field textarea{width:100%;background:#090
 .perm-title{margin:18px 0 0;font:11px 'DM Mono',monospace;letter-spacing:1.5px;color:var(--accent);text-transform:uppercase}
 .form-card textarea{width:100%}
 @media(max-width:700px){.big-card{flex-direction:column;align-items:flex-start;padding-top:34px}.big-points{text-align:left}.big-thumb{width:100%;height:auto;aspect-ratio:16/9}.perm-grid{grid-template-columns:1fr}.big-avatar{width:96px;height:96px}.big-body h3{font-size:22px}}
+
+.diff-badge{display:inline-flex;margin-left:8px;padding:2px 7px;border:1px solid;border-radius:6px;font:10px 'DM Mono',monospace;letter-spacing:1px;text-transform:uppercase;vertical-align:middle}
+.manage-body .field select{width:100%}
+.rich-link{color:#c7bcff;text-decoration:underline;text-underline-offset:3px}
+.rich-link:hover{filter:brightness(1.25)}
+.mod-download{display:inline-flex;align-items:center;gap:10px;margin-top:22px;padding:15px 28px;border-radius:12px;background:#ff3b3b;color:#fff;font-weight:800;font-size:15px;letter-spacing:2px;text-transform:uppercase;box-shadow:0 0 0 1px #ff7b7b,0 12px 34px rgba(255,59,59,.38)}
+.mod-download:hover{background:#ff5252}
+.rich-preview{margin-top:12px}
+.rich-toolbar{display:flex;gap:8px;flex-wrap:wrap}

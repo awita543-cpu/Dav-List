@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { RulesGate } from "@/components/RulesGate";
+import { SeenPing } from "@/components/SeenPing";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -13,6 +14,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
       <body>
         {children}
         <RulesGate />
+        <SeenPing />
       </body>
     </html>
   );

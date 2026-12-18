@@ -1,13 +1,13 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { RichEditor } from "@/components/RichEditor";
 import { DEFAULT_SETTINGS, SETTING_KEYS, type SettingKey, type Settings } from "@/lib/site";
 import type { Ctx } from "./types";
 
 const FIELDS: { key: SettingKey; label: string; hint: string; rows: number }[] = [
   { key: "rules_es", label: "REGLAS (ESPAÑOL)", hint: "Una regla por línea.", rows: 9 },
   { key: "rules_en", label: "RULES (ENGLISH)", hint: "One rule per line. Keep the same order as the Spanish ones.", rows: 9 },
-  { key: "credits", label: "CRÉDITOS", hint: "Una línea por crédito. Se muestran al final de la página.", rows: 5 },
   { key: "hero_text", label: "TEXTO DE PORTADA", hint: "Párrafo bajo el título principal.", rows: 3 },
   { key: "announcement", label: "ANUNCIO (opcional)", hint: "Aparece como aviso arriba del todo. Vacío = sin anuncio.", rows: 2 },
 ];
@@ -45,6 +45,16 @@ export function SiteTab({ ctx }: { ctx: Ctx }) {
         <span>REGLAS · CRÉDITOS · TEXTOS</span>
       </div>
       <div className="form-card">
+        <div className="field">
+          <label>CRÉDITOS</label>
+          <RichEditor value={values.credits} onChange={(next) => setValues({ ...values, credits: next })} rows={5} />
+          <small className="muted">Una línea por crédito. Se muestran al final de la página.</small>
+        </div>
+        <div className="field">
+          <label>ENLACE DEL BOTÓN “DOWNLOAD MOD”</label>
+          <input value={values.mod_url} onChange={(e) => setValues({ ...values, mod_url: e.target.value })} placeholder="https://github.com/…" />
+          <small className="muted">A dónde lleva el botón rojo de la portada. Vacío = se vuelve a poner el enlace de AfterDav.</small>
+        </div>
         {FIELDS.map((item) => (
           <div className="field" key={item.key}>
             <label>{item.label}</label>

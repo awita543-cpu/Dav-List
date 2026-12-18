@@ -6,6 +6,7 @@ import { CountrySelect } from "@/components/CountrySelect";
 import { ImagePicker } from "@/components/ImagePicker";
 import { countryByCode } from "@/lib/countries";
 import { uploadImage } from "@/lib/images";
+import { DIFFICULTIES } from "@/lib/difficulty";
 import { safeColor } from "@/lib/perms";
 import type { Ctx } from "./types";
 
@@ -115,6 +116,7 @@ function AddDemonForm({ ctx }: { ctx: Ctx }) {
   const [nameColor, setNameColor] = useState("");
   const [creatorColor, setCreatorColor] = useState("");
   const [description, setDescription] = useState("");
+  const [difficulty, setDifficulty] = useState("extreme");
   const busy = ctx.busy === "add-demon";
 
   const submit = (event: FormEvent) => {
@@ -133,6 +135,7 @@ function AddDemonForm({ ctx }: { ctx: Ctx }) {
         p_description: description.trim() || null,
         p_name_color: safeColor(nameColor) ?? null,
         p_creator_color: safeColor(creatorColor) ?? null,
+        p_difficulty: difficulty,
       });
       if (error) throw error;
       setName("");
@@ -165,6 +168,14 @@ function AddDemonForm({ ctx }: { ctx: Ctx }) {
           <textarea rows={3} maxLength={600} value={description} onChange={(event) => setDescription(event.target.value)} />
         </div>
         <ImagePicker label="IMAGEN DEL NIVEL" file={file} onChange={setFile} wide />
+        <div className="field">
+          <label>LISTA / DIFICULTAD</label>
+          <select value={difficulty} onChange={(event) => setDifficulty(event.target.value)}>
+            {DIFFICULTIES.map((item) => (
+              <option key={item.value} value={item.value}>{item.label}</option>
+            ))}
+          </select>
+        </div>
         <div className="field">
           <label>POSICIÓN EN LA LISTA</label>
           <input type="number" min="1" value={position} onChange={(event) => setPosition(event.target.value)} placeholder="Vacío = al final. 1 = Top 1" />

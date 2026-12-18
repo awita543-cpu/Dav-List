@@ -7,6 +7,7 @@ import { CountrySelect } from "@/components/CountrySelect";
 import { CountryLabel } from "@/components/Flag";
 import { countryByCode } from "@/lib/countries";
 import { errorMessage } from "@/lib/format";
+import { ImagePicker } from "@/components/ImagePicker";
 import { uploadImage } from "@/lib/images";
 import { banActive, banText, safeColor } from "@/lib/perms";
 import { supabase } from "@/lib/supabase";
@@ -20,7 +21,7 @@ type Profile = {
   banned_until: string | null;
   ban_reason: string | null;
 };
-type Me = { id: string; username: string; country: string | null; country_code: string | null; avatar_url: string | null; lock_avatar: boolean };
+type Me = { id: string; username: string; country: string | null; country_code: string | null; avatar_url: string | null; lock_avatar: boolean; lock_name: boolean };
 type Mine = { id: string; demon_name: string; status: string; submitted_at: string };
 
 export default function Account() {
@@ -43,6 +44,9 @@ export default function Account() {
   const [description, setDescription] = useState("");
   const [videoUrl, setVideoUrl] = useState("");
   const [video, setVideo] = useState<File | null>(null);
+  const [signupPhoto, setSignupPhoto] = useState<File | null>(null);
+  const [editName, setEditName] = useState(false);
+  const [newName, setNewName] = useState("");
 
   useEffect(() => {
     if (!db) return;
@@ -67,7 +71,7 @@ export default function Account() {
     setUsername(prof?.username ?? "");
     if (prof?.linked_player_id) {
       const [player, rankings, subs, dm] = await Promise.all([
-        db.from("players").select("id,username,country,country_code,avatar_url,lock_avatar").eq("id", prof.linked_player_id).maybeSingle(),
+        db.from("players").select("id,username,country,country_code,avatar_url,lock_avatar,lock_name").eq("id", prof.linked_player_id).maybeSingle(),
         db.from("player_rankings").select("id,points").order("points", { ascending: false }).order("completions", { ascending: false }).order("username", { ascending: true }),
         db.from("submissions").select("id,demon_name,status,submitted_at").eq("user_id", session.user.id).order("submitted_at", { ascending: false }),
         db.from("demons").select("name").eq("is_active", true).order("position"),
@@ -101,13 +105,29 @@ export default function Account() {
         const { error: failure } = await db.auth.signInWithPassword({ email, password });
         if (failure) throw failure;
       } else {
-        const { data, error: failure } = await db.auth.signUp({
-          email,
-          password,
-          options: { data: { username: username.trim(), country: chosen?.name, country_code: chosen?.code } },
+        const response = await fetch("/api/signup", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ email, password, username: username.trim(), country_code: chosen?.code }),
         });
+        const result = (await response.json().catch(() => ({}))) as { error?: string };
+        if (!response.ok) throw new Error(result.error ?? "No se pudo crear la cuenta.");
+        const { data: signedIn, error: failure } = await db.auth.signInWithPassword({ email, password });
         if (failure) throw failure;
-        if (!data.session) setMessage("Cuenta creada. Revisa tu correo para confirmarla y luego inicia sesión: ya aparecerás en el ranking con 0 puntos.");
+        setMessage("¡Cuenta creada! Ya apareces en el ranking con 0 puntos.");
+        if (signupPhoto && signedIn.user) {
+          try {
+            const { data: own } = await db.from("profiles").select("linked_player_id").eq("user_id", signedIn.user.id).maybeSingle();
+            const playerId = (own as { linked_player_id: string | null } | null)?.linked_player_id;
+            if (playerId) {
+              const photoUrl = await uploadImage(signupPhoto, "avatars", signedIn.user.id);
+              await db.from("players").update({ avatar_url: photoUrl }).eq("id", playerId);
+            }
+          } catch {
+            setMessage("Cuenta creada, pero no se pudo subir la foto. Puedes ponerla desde tu perfil.");
+          }
+          setSignupPhoto(null);
+        }
       }
     } catch (failure) {
       setError(errorMessage(failure));
@@ -149,6 +169,27 @@ export default function Account() {
       const { error: failure } = await db.from("players").update({ avatar_url: url }).eq("id", me.id);
       if (failure) throw failure;
       setMessage("Foto actualizada.");
+      await load();
+    } catch (failure) {
+      setError(errorMessage(failure));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function saveName(event: FormEvent) {
+    event.preventDefault();
+    if (!db || !me) return;
+    setError("");
+    setMessage("");
+    const wanted = newName.trim();
+    if (wanted === me.username) return setEditName(false);
+    setBusy(true);
+    try {
+      const { error: failure } = await db.rpc("rename_me", { p_name: wanted });
+      if (failure) throw failure;
+      setMessage("Nombre actualizado.");
+      setEditName(false);
       await load();
     } catch (failure) {
       setError(errorMessage(failure));
@@ -228,6 +269,7 @@ export default function Account() {
                   <input value={username} onChange={(e) => setUsername(e.target.value)} required minLength={2} maxLength={30} />
                 </div>
                 <CountrySelect value={country} onChange={setCountry} label="PAÍS * (obligatorio)" />
+                <ImagePicker label="FOTO DE PERFIL (OPCIONAL)" file={signupPhoto} onChange={setSignupPhoto} />
               </>
             )}
             <div className="field"><label>CORREO</label><input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required /></div>
@@ -269,7 +311,19 @@ export default function Account() {
                     {profile?.role_label && <span className="role-tag" style={safeColor(profile.role_color) ? { color: profile.role_color!, borderColor: profile.role_color! } : undefined}>{profile.role_label}</span>}
                   </h3>
                   <div className="muted big-meta"><CountryLabel code={me.country_code} name={me.country} /><span>{session.user.email}</span></div>
+                  {editName && !me.lock_name && (
+                    <form className="inline-form" onSubmit={saveName}>
+                      <input value={newName} onChange={(e) => setNewName(e.target.value)} required minLength={2} maxLength={30} />
+                      <button className="primary" disabled={busy}>Guardar nombre</button>
+                      <button type="button" className="secondary" onClick={() => setEditName(false)}>Cancelar</button>
+                    </form>
+                  )}
                   <div className="action-row">
+                    {me.lock_name ? (
+                      <span className="muted">🔒 El owner bloqueó el cambio de tu nombre.</span>
+                    ) : (
+                      !editName && <button className="secondary" disabled={busy} onClick={() => { setNewName(me.username); setEditName(true); }}>Cambiar nombre</button>
+                    )}
                     {me.lock_avatar ? (
                       <span className="muted">🔒 El owner bloqueó tu foto de perfil.</span>
                     ) : (

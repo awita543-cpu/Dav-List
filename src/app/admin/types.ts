@@ -30,6 +30,7 @@ export type Player = {
   name_color: string | null;
   description: string | null;
   lock_avatar: boolean;
+  lock_name: boolean;
 };
 
 export type Demon = {
@@ -43,6 +44,7 @@ export type Demon = {
   name_color: string | null;
   creator_color: string | null;
   description: string | null;
+  difficulty: string;
 };
 
 export type VideoLinks = { play: string; download: string };

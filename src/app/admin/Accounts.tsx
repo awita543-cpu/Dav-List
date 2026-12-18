@@ -1,8 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import type { Session } from "@supabase/supabase-js";
 import { BanForm } from "@/components/BanForm";
 import { ColorField } from "@/components/ColorField";
+import { daysSince, timeAgo } from "@/lib/format";
 import { banActive, banText, safeColor, DEFAULT_ADMIN_PERMS } from "@/lib/perms";
 import type { Ctx, Player } from "./types";
 
@@ -17,12 +19,29 @@ type Profile = {
   banned_until: string | null;
   ban_reason: string | null;
   created_at: string;
+  last_seen_at: string | null;
 };
 
-export function AccountsTab({ ctx, players }: { ctx: Ctx; players: Player[] }) {
+async function callAccounts(session: Session | null, payload: Record<string, unknown>) {
+  const response = await fetch("/api/accounts", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${session?.access_token ?? ""}` },
+    body: JSON.stringify(payload),
+  });
+  const json = (await response.json().catch(() => ({}))) as { error?: string; deleted?: number; failed?: string[] };
+  if (!response.ok) throw new Error(json.error ?? "No se pudo completar la acción.");
+  return json;
+}
+
+export function AccountsTab({ ctx, players, session }: { ctx: Ctx; players: Player[]; session: Session | null }) {
   const [profiles, setProfiles] = useState<Profile[]>([]);
   const [staffIds, setStaffIds] = useState<string[]>([]);
   const [query, setQuery] = useState("");
+  const [filter, setFilter] = useState("all");
+  const [autoDays, setAutoDays] = useState("0");
+  const [autoPlayer, setAutoPlayer] = useState(false);
+  const [alsoPlayer, setAlsoPlayer] = useState(false);
+  const isOwner = ctx.me.is_owner;
 
   const reload = useCallback(async () => {
     const [prof, staff] = await Promise.all([
@@ -32,6 +51,12 @@ export function AccountsTab({ ctx, players }: { ctx: Ctx; players: Player[] }) {
     if (prof.error) return ctx.fail(prof.error.message);
     setProfiles((prof.data ?? []) as Profile[]);
     setStaffIds(((staff.data ?? []) as { user_id: string }[]).map((row) => row.user_id));
+    if (ctx.me.is_owner) {
+      const cfg = await ctx.db.from("app_config").select("key,value").in("key", ["inactive_days", "inactive_delete_player"]);
+      const map = Object.fromEntries(((cfg.data ?? []) as { key: string; value: string }[]).map((row) => [row.key, row.value]));
+      setAutoDays(map.inactive_days ?? "0");
+      setAutoPlayer(map.inactive_delete_player === "true");
+    }
   }, [ctx]);
 
   useEffect(() => {
@@ -40,8 +65,37 @@ export function AccountsTab({ ctx, players }: { ctx: Ctx; players: Player[] }) {
 
   const visible = useMemo(() => {
     const text = query.trim().toLowerCase();
-    return profiles.filter((item) => `${item.username} ${item.email ?? ""}`.toLowerCase().includes(text));
-  }, [profiles, query]);
+    const minDays = filter === "all" ? 0 : Number(filter);
+    return profiles.filter(
+      (item) =>
+        `${item.username} ${item.email ?? ""}`.toLowerCase().includes(text) &&
+        (!minDays || (daysSince(item.last_seen_at ?? item.created_at) >= minDays && !staffIds.includes(item.user_id))),
+    );
+  }, [profiles, query, filter, staffIds]);
+
+  const saveAuto = (days: string, deletePlayer: boolean) =>
+    ctx.run("auto-purge", async () => {
+      const { error } = await ctx.db.from("app_config").upsert([
+        { key: "inactive_days", value: days },
+        { key: "inactive_delete_player", value: String(deletePlayer) },
+      ]);
+      if (error) throw error;
+      setAutoDays(days);
+      setAutoPlayer(deletePlayer);
+      return days === "0" ? "Borrado automático desactivado." : `Se borrarán solas las cuentas sin conexión por ${days} días.`;
+    });
+
+  const purgeNow = () => {
+    const days = Number(filter);
+    const count = visible.filter((item) => !item.is_banned).length;
+    if (!days || !count) return ctx.fail("No hay cuentas inactivas que borrar con este filtro.");
+    if (!window.confirm(`¿Borrar por completo las cuentas sin conexión hace ${days}+ días? Esto no se puede deshacer.${alsoPlayer ? " También se quitará su jugador del ranking." : ""}`)) return;
+    return ctx.run("purge", async () => {
+      const result = await callAccounts(session, { action: "purge", days, delete_player: alsoPlayer });
+      await reload();
+      return `Cuentas borradas: ${result.deleted ?? 0}.${result.failed?.length ? ` Fallaron ${result.failed.length}.` : ""}`;
+    });
+  };
 
   return (
     <section>
@@ -56,9 +110,46 @@ export function AccountsTab({ ctx, players }: { ctx: Ctx; players: Player[] }) {
       <div className="field">
         <input placeholder="Buscar por nombre de cuenta o correo…" value={query} onChange={(e) => setQuery(e.target.value)} />
       </div>
+      <div className="field">
+        <label>FILTRAR POR ÚLTIMA CONEXIÓN</label>
+        <select value={filter} onChange={(e) => setFilter(e.target.value)}>
+          <option value="all">Todas</option>
+          <option value="7">Inactivas hace 7 días o más</option>
+          <option value="30">Inactivas hace 30 días o más</option>
+        </select>
+      </div>
+      {isOwner && (
+        <div className="form-card" style={{ margin: "12px 0" }}>
+          <h3>Borrar cuentas inactivas</h3>
+          <label className="check">
+            <input type="checkbox" checked={alsoPlayer} onChange={(e) => setAlsoPlayer(e.target.checked)} />
+            Borrar también su jugador del ranking (si no, el jugador se queda sin cuenta)
+          </label>
+          {filter !== "all" && (
+            <div className="action-row">
+              <button className="danger-btn" disabled={ctx.busy === "purge"} onClick={purgeNow}>
+                Borrar las {visible.length} cuentas mostradas
+              </button>
+            </div>
+          )}
+          <div className="field">
+            <label>BORRADO AUTOMÁTICO (corre una vez al día)</label>
+            <select value={autoDays} disabled={ctx.busy === "auto-purge"} onChange={(e) => saveAuto(e.target.value, autoPlayer)}>
+              <option value="0">Desactivado</option>
+              <option value="7">Borrar tras 7 días sin conectarse</option>
+              <option value="30">Borrar tras 30 días sin conectarse</option>
+            </select>
+          </div>
+          <label className="check">
+            <input type="checkbox" checked={autoPlayer} disabled={ctx.busy === "auto-purge"} onChange={(e) => saveAuto(autoDays, e.target.checked)} />
+            El borrado automático también quita su jugador del ranking
+          </label>
+          <p className="muted help">Nunca se borran el owner, los administradores ni las cuentas baneadas.</p>
+        </div>
+      )}
       <div className="stack">
         {visible.map((item) => (
-          <ProfileCard key={item.user_id} ctx={ctx} item={item} players={players} isStaff={staffIds.includes(item.user_id)} onDone={reload} />
+          <ProfileCard key={item.user_id} ctx={ctx} session={session} item={item} players={players} isStaff={staffIds.includes(item.user_id)} onDone={reload} />
         ))}
         {!visible.length && <div className="empty panel">No hay cuentas.</div>}
       </div>
@@ -66,7 +157,7 @@ export function AccountsTab({ ctx, players }: { ctx: Ctx; players: Player[] }) {
   );
 }
 
-function ProfileCard({ ctx, item, players, isStaff, onDone }: { ctx: Ctx; item: Profile; players: Player[]; isStaff: boolean; onDone: () => Promise<void> }) {
+function ProfileCard({ ctx, session, item, players, isStaff, onDone }: { ctx: Ctx; session: Session | null; item: Profile; players: Player[]; isStaff: boolean; onDone: () => Promise<void> }) {
   const [open, setOpen] = useState(false);
   const [username, setUsername] = useState(item.username);
   const [label, setLabel] = useState(item.role_label ?? "");
@@ -83,6 +174,16 @@ function ProfileCard({ ctx, item, players, isStaff, onDone }: { ctx: Ctx; item: 
       await onDone();
       return text;
     });
+
+  const removeAccount = (withPlayer: boolean) => {
+    const extra = withPlayer ? " También se quitará su jugador del ranking y sus completaciones." : " Su jugador seguirá en el ranking.";
+    if (!window.confirm(`¿Borrar por completo la cuenta de ${item.username}?${extra} Esto no se puede deshacer.`)) return;
+    return ctx.run(item.user_id, async () => {
+      await callAccounts(session, { action: "delete", user_id: item.user_id, delete_player: withPlayer });
+      await onDone();
+      return `Cuenta de ${item.username} borrada.`;
+    });
+  };
 
   const giveStaff = () =>
     ctx.run(item.user_id, async () => {
@@ -104,17 +205,21 @@ function ProfileCard({ ctx, item, players, isStaff, onDone }: { ctx: Ctx; item: 
       <button type="button" className="manage-head" onClick={() => setOpen(!open)}>
         <span className="manage-title">
           <strong style={{ color: safeColor(item.role_color) }}>{item.username}</strong>
-          <small className="muted">{item.email}{linkedPlayer ? ` · ✔ ${linkedPlayer.username}` : ""}</small>
+          <small className="muted">{item.email}{linkedPlayer ? ` · ✔ ${linkedPlayer.username}` : ""} · Conexión: {timeAgo(item.last_seen_at ?? item.created_at)}</small>
         </span>
         <span className="manage-side">
           {item.role_label && <span className="role-tag" style={safeColor(item.role_color) ? { color: item.role_color!, borderColor: item.role_color! } : undefined}>{item.role_label}</span>}
           {isStaff && <span className="badge">STAFF</span>}
           {banned && <span className="badge danger">BANEADO</span>}
+          {!isStaff && daysSince(item.last_seen_at ?? item.created_at) >= 7 && <span className="badge danger">INACTIVA</span>}
           <span className="chevron">{open ? "▲" : "▼"}</span>
         </span>
       </button>
       {open && (
         <div className="manage-body">
+          <p className="muted help">
+            Última conexión: {item.last_seen_at ? new Date(item.last_seen_at).toLocaleString("es-CO") : "sin registro"} ({timeAgo(item.last_seen_at ?? item.created_at)}) · Cuenta creada: {new Date(item.created_at).toLocaleDateString("es-CO")}
+          </p>
           {banned && <div className="ban-note">Baneado {banText({ is_banned: true, banned_until: item.banned_until, ban_reason: item.ban_reason })}</div>}
           <div className="admin-grid">
             <div className="field">
@@ -166,6 +271,14 @@ function ProfileCard({ ctx, item, players, isStaff, onDone }: { ctx: Ctx; item: 
               label="Banear cuenta"
               onSubmit={(reason, until) => update({ is_banned: true, banned_until: until, ban_reason: reason || null }, "Cuenta baneada.")}
             />
+          )}
+          {ctx.me.is_owner && !(ctx.userId === item.user_id) && (
+            <div className="action-row">
+              <button className="danger-btn" disabled={busy} onClick={() => removeAccount(false)}>Borrar cuenta</button>
+              {item.linked_player_id && (
+                <button className="danger-btn" disabled={busy} onClick={() => removeAccount(true)}>Borrar cuenta y jugador</button>
+              )}
+            </div>
           )}
         </div>
       )}

@@ -52,9 +52,9 @@ export default function Admin() {
       db.from("submissions").select("*").order("submitted_at", { ascending: false }),
       db
         .from("players")
-        .select("id,username,country,country_code,manual_points,avatar_url,is_banned,ban_until,ban_reason,created_by,name_color,description,lock_avatar")
+        .select("id,username,country,country_code,manual_points,avatar_url,is_banned,ban_until,ban_reason,created_by,name_color,description,lock_avatar,lock_name")
         .order("username"),
-      db.from("demons").select("id,name,position,creator,points,image_url,is_active,name_color,creator_color,description").order("position"),
+      db.from("demons").select("id,name,position,creator,points,image_url,is_active,name_color,creator_color,description,difficulty").order("position"),
       db.from("completions").select("player_id,demon_id").eq("status", "approved"),
       db
         .from("player_rankings")
@@ -256,7 +256,7 @@ export default function Admin() {
           {activeTab === "demons" && <DemonsTab ctx={ctx} demons={demons} players={players} completions={completions} />}
           {activeTab === "add" && <AddTab ctx={ctx} />}
           {activeTab === "team" && <TeamTab ctx={ctx} session={session} />}
-          {activeTab === "accounts" && <AccountsTab ctx={ctx} players={players} />}
+          {activeTab === "accounts" && <AccountsTab ctx={ctx} players={players} session={session} />}
           {activeTab === "site" && <SiteTab ctx={ctx} />}
 
           <div className="top-gap">

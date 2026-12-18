@@ -77,6 +77,7 @@ function PlayerCard({ ctx, player, rank, points }: PlayerCardProps) {
   const [color, setColor] = useState(player.name_color ?? "");
   const [description, setDescription] = useState(player.description ?? "");
   const [lockAvatar, setLockAvatar] = useState(player.lock_avatar);
+  const [lockName, setLockName] = useState(player.lock_name);
   const baseline = points !== null ? points - player.manual_points : 0;
   const busy = ctx.busy === player.id;
   const banned = banActive(player);
@@ -89,11 +90,12 @@ function PlayerCard({ ctx, player, rank, points }: PlayerCardProps) {
     setColor(player.name_color ?? "");
     setDescription(player.description ?? "");
     setLockAvatar(player.lock_avatar);
+    setLockName(player.lock_name);
     setName(player.username);
     setCode(initialCode);
     setRankInput(rank ? String(rank) : "");
     setTotalInput(points !== null ? String(points) : "");
-  }, [player.username, initialCode, rank, points, player.name_color, player.description, player.lock_avatar]);
+  }, [player.username, initialCode, rank, points, player.name_color, player.description, player.lock_avatar, player.lock_name]);
 
   const updatePlayer = (values: Record<string, unknown>, text: string) =>
     ctx.run(player.id, async () => {
@@ -118,6 +120,7 @@ function PlayerCard({ ctx, player, rank, points }: PlayerCardProps) {
         values.name_color = safeColor(color) ?? null;
         values.description = description.trim() || null;
         values.lock_avatar = lockAvatar;
+        values.lock_name = lockName;
       }
       if (!Object.keys(values).length) throw new Error("No tienes permiso para modificar este jugador.");
       const { error } = await ctx.db.from("players").update(values).eq("id", player.id);
@@ -228,6 +231,10 @@ function PlayerCard({ ctx, player, rank, points }: PlayerCardProps) {
               <label className="check">
                 <input type="checkbox" checked={lockAvatar} onChange={(event) => setLockAvatar(event.target.checked)} />
                 🔒 Bloquear la foto: el jugador (si tiene cuenta) no podrá cambiarla
+              </label>
+              <label className="check">
+                <input type="checkbox" checked={lockName} onChange={(event) => setLockName(event.target.checked)} />
+                🔒 Bloquear el nombre: el jugador (si tiene cuenta) no podrá cambiarlo
               </label>
               <ColorField label="COLOR DEL NOMBRE" value={color} onChange={setColor} />
               <div className="field">

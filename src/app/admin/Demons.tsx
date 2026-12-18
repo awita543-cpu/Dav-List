@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { ColorField } from "@/components/ColorField";
 import { ImagePicker } from "@/components/ImagePicker";
+import { DIFFICULTIES, diffInfo } from "@/lib/difficulty";
 import { uploadImage } from "@/lib/images";
 import { banActive, safeColor } from "@/lib/perms";
 import type { Completion, Ctx, Demon, Player } from "./types";
@@ -11,7 +12,11 @@ type DemonsTabProps = { ctx: Ctx; demons: Demon[]; players: Player[]; completion
 
 export function DemonsTab({ ctx, demons, players, completions }: DemonsTabProps) {
   const [query, setQuery] = useState("");
-  const visible = demons.filter((demon) => demon.name.toLowerCase().includes(query.trim().toLowerCase()));
+  const [filter, setFilter] = useState("all");
+  const visible = demons.filter(
+    (demon) =>
+      demon.name.toLowerCase().includes(query.trim().toLowerCase()) && (filter === "all" || demon.difficulty === filter),
+  );
 
   return (
     <section>
@@ -21,6 +26,21 @@ export function DemonsTab({ ctx, demons, players, completions }: DemonsTabProps)
       </div>
       <div className="field">
         <input placeholder="Buscar nivel…" value={query} onChange={(event) => setQuery(event.target.value)} />
+      </div>
+      <div className="tabs">
+        <button type="button" className={`tab${filter === "all" ? " on" : ""}`} onClick={() => setFilter("all")}>
+          Todas ({demons.length})
+        </button>
+        {DIFFICULTIES.map((item) => (
+          <button
+            type="button"
+            key={item.value}
+            className={`tab${filter === item.value ? " on" : ""}`}
+            onClick={() => setFilter(item.value)}
+          >
+            {item.label} ({demons.filter((demon) => demon.difficulty === item.value).length})
+          </button>
+        ))}
       </div>
       <div className="stack">
         {visible.map((demon) => (
@@ -56,6 +76,7 @@ function DemonCard({ ctx, demon, players, completerIds }: DemonCardProps) {
   const [nameColor, setNameColor] = useState(demon.name_color ?? "");
   const [creatorColor, setCreatorColor] = useState(demon.creator_color ?? "");
   const [description, setDescription] = useState(demon.description ?? "");
+  const [difficulty, setDifficulty] = useState(demon.difficulty ?? "extreme");
   const busy = ctx.busy === demon.id;
   const canEdit = ctx.can("edit_demons");
   const canComplete = ctx.can("manage_completions");
@@ -69,7 +90,8 @@ function DemonCard({ ctx, demon, players, completerIds }: DemonCardProps) {
     setNameColor(demon.name_color ?? "");
     setCreatorColor(demon.creator_color ?? "");
     setDescription(demon.description ?? "");
-  }, [demon.name, demon.creator, demon.points, demon.position, demon.is_active, demon.name_color, demon.creator_color, demon.description]);
+    setDifficulty(demon.difficulty ?? "extreme");
+  }, [demon.name, demon.creator, demon.points, demon.position, demon.is_active, demon.name_color, demon.creator_color, demon.description, demon.difficulty]);
 
   const completers = useMemo(
     () => players.filter((player) => completerIds.includes(player.id)),
@@ -100,6 +122,7 @@ function DemonCard({ ctx, demon, players, completerIds }: DemonCardProps) {
           name_color: safeColor(nameColor) ?? null,
           creator_color: safeColor(creatorColor) ?? null,
           description: description.trim() || null,
+          difficulty,
         })
         .eq("id", demon.id);
       if (error) throw error;
@@ -109,6 +132,16 @@ function DemonCard({ ctx, demon, players, completerIds }: DemonCardProps) {
       }
       setFile(null);
       return "Nivel actualizado.";
+    });
+  };
+
+  const moveTo = (value: string) => {
+    setDifficulty(value);
+    if (value === demon.difficulty) return;
+    return ctx.run(demon.id, async () => {
+      const { error } = await ctx.db.from("demons").update({ difficulty: value }).eq("id", demon.id);
+      if (error) throw error;
+      return `${demon.name} pasó a la lista ${diffInfo(value).label}.`;
     });
   };
 
@@ -161,7 +194,9 @@ function DemonCard({ ctx, demon, players, completerIds }: DemonCardProps) {
         <span className="rank">#{demon.position}</span>
         {demon.image_url ? <img className="demon-thumb" src={demon.image_url} alt="" /> : <span className="avatar-placeholder">◆</span>}
         <span className="manage-title">
-          <strong style={{ color: safeColor(demon.name_color) }}>{demon.name}</strong>
+          <strong style={{ color: safeColor(demon.name_color) }}>
+            {demon.name} <span className="diff-badge" style={{ color: diffInfo(demon.difficulty).color, borderColor: diffInfo(demon.difficulty).color }}>{diffInfo(demon.difficulty).label}</span>
+          </strong>
           <small className="muted" style={{ color: safeColor(demon.creator_color) }}>{demon.creator || "Sin creador"}</small>
         </span>
         <span className="manage-side">
@@ -174,6 +209,14 @@ function DemonCard({ ctx, demon, players, completerIds }: DemonCardProps) {
         <div className="manage-body">
           {canEdit ? (
             <>
+          <div className="field">
+            <label>MOVER A LA LISTA (se guarda al instante)</label>
+            <select value={difficulty} disabled={busy} onChange={(event) => moveTo(event.target.value)}>
+              {DIFFICULTIES.map((item) => (
+                <option key={item.value} value={item.value}>{item.label}</option>
+              ))}
+            </select>
+          </div>
           <div className="admin-grid">
             <div className="field">
               <label>NOMBRE</label>
