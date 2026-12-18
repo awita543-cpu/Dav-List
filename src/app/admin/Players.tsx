@@ -9,11 +9,13 @@ import { ImagePicker } from "@/components/ImagePicker";
 import { countryByCode, countryByName } from "@/lib/countries";
 import { uploadImage } from "@/lib/images";
 import { banActive, banText, safeColor } from "@/lib/perms";
-import type { Ctx, Player, Ranked } from "./types";
+import { fmtPoints, parsePoints, round2 } from "@/lib/points";
+import { PlayerRuns } from "./Runs";
+import type { Completion, Ctx, Demon, Player, Ranked } from "./types";
 
-type PlayersTabProps = { ctx: Ctx; players: Player[]; rankings: Ranked[] };
+type PlayersTabProps = { ctx: Ctx; players: Player[]; rankings: Ranked[]; demons: Demon[]; runs: Completion[] };
 
-export function PlayersTab({ ctx, players, rankings }: PlayersTabProps) {
+export function PlayersTab({ ctx, players, rankings, demons, runs }: PlayersTabProps) {
   const [query, setQuery] = useState("");
   const rankMap = useMemo(
     () => new Map(rankings.map((entry, index) => [entry.id, { rank: index + 1, points: entry.points }])),
@@ -50,6 +52,8 @@ export function PlayersTab({ ctx, players, rankings }: PlayersTabProps) {
               player={player}
               rank={info?.rank ?? null}
               points={info?.points ?? null}
+              demons={demons}
+              runs={runs}
             />
           );
         })}
@@ -63,9 +67,9 @@ export function PlayersTab({ ctx, players, rankings }: PlayersTabProps) {
   );
 }
 
-type PlayerCardProps = { ctx: Ctx; player: Player; rank: number | null; points: number | null };
+type PlayerCardProps = { ctx: Ctx; player: Player; rank: number | null; points: number | null; demons: Demon[]; runs: Completion[] };
 
-function PlayerCard({ ctx, player, rank, points }: PlayerCardProps) {
+function PlayerCard({ ctx, player, rank, points, demons, runs }: PlayerCardProps) {
   const initialCode = player.country_code ?? countryByName(player.country)?.code ?? "";
   const [open, setOpen] = useState(false);
   const [name, setName] = useState(player.username);
@@ -80,7 +84,7 @@ function PlayerCard({ ctx, player, rank, points }: PlayerCardProps) {
   const [lockName, setLockName] = useState(player.lock_name);
   const [bannerFile, setBannerFile] = useState<File | null>(null);
   const [lockBanner, setLockBanner] = useState(player.lock_banner);
-  const baseline = points !== null ? points - player.manual_points : 0;
+  const baseline = points !== null ? round2(points - Number(player.manual_points)) : 0;
   const busy = ctx.busy === player.id;
   const banned = banActive(player);
   const canName = ctx.can("edit_player_name");
@@ -139,19 +143,19 @@ function PlayerCard({ ctx, player, rank, points }: PlayerCardProps) {
   };
 
   const shift = (sign: 1 | -1) => {
-    const value = Math.floor(Number(amount));
-    if (!Number.isFinite(value) || value <= 0) return ctx.fail("Escribe una cantidad de puntos válida.");
+    const value = parsePoints(amount);
+    if (!Number.isFinite(value) || value <= 0) return ctx.fail("Escribe una cantidad de puntos válida (hasta 2 decimales).");
     setAmount("");
     return updatePlayer(
-      { manual_points: player.manual_points + sign * value },
-      `${sign > 0 ? "+" : "-"}${value} puntos para ${player.username}.`,
+      { manual_points: round2(Number(player.manual_points) + sign * value) },
+      `${sign > 0 ? "+" : "-"}${fmtPoints(value)} puntos para ${player.username}.`,
     );
   };
 
   const setTotal = () => {
-    const value = Math.floor(Number(totalInput));
-    if (!Number.isFinite(value) || value < 0) return ctx.fail("Escribe un total de puntos válido.");
-    return updatePlayer({ manual_points: value - baseline }, `Puntos de ${player.username} fijados en ${value}.`);
+    const value = parsePoints(totalInput);
+    if (!Number.isFinite(value) || value < 0) return ctx.fail("Escribe un total de puntos válido (hasta 2 decimales).");
+    return updatePlayer({ manual_points: round2(value - baseline) }, `Puntos de ${player.username} fijados en ${fmtPoints(value)}.`);
   };
 
   const moveRank = () => {
@@ -211,7 +215,7 @@ function PlayerCard({ ctx, player, rank, points }: PlayerCardProps) {
           </small>
         </span>
         <span className="manage-side">
-          {banned ? <span className="badge danger">BANEADO</span> : <span className="points">{points ?? 0} pts</span>}
+          {banned ? <span className="badge danger">BANEADO</span> : <span className="points">{fmtPoints(points ?? 0)} pts</span>}
           <span className="chevron">{open ? "▲" : "▼"}</span>
         </span>
       </button>
@@ -294,13 +298,13 @@ function PlayerCard({ ctx, player, rank, points }: PlayerCardProps) {
               {canPoints && (
                 <>
                   <div className="inline-form">
-                    <input type="number" min="0" placeholder="Puntos totales" value={totalInput} onChange={(event) => setTotalInput(event.target.value)} />
+                    <input type="number" min="0" step="0.01" placeholder="Puntos totales" value={totalInput} onChange={(event) => setTotalInput(event.target.value)} />
                     <button className="secondary" disabled={busy} onClick={setTotal}>
                       Fijar puntos totales
                     </button>
                   </div>
                   <div className="inline-form">
-                    <input type="number" min="1" placeholder="Cantidad" value={amount} onChange={(event) => setAmount(event.target.value)} />
+                    <input type="number" min="0.01" step="0.01" placeholder="Cantidad" value={amount} onChange={(event) => setAmount(event.target.value)} />
                     <button className="secondary" disabled={busy} onClick={() => shift(1)}>
                       Sumar
                     </button>
@@ -312,6 +316,8 @@ function PlayerCard({ ctx, player, rank, points }: PlayerCardProps) {
               )}
             </>
           )}
+
+          <PlayerRuns ctx={ctx} player={player} demons={demons} runs={runs} />
 
           {(ctx.can("ban_players") || canPoints || ctx.can("delete_players")) && <h4>Zona de control</h4>}
           {ctx.can("ban_players") && (

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { parsePercent, progressError } from "@/lib/progress";
 import { supabase } from "@/lib/supabase";
 
 export type LevelSource = "list" | "unrated" | "custom";
@@ -10,14 +11,18 @@ export type RunValue = {
   level_source: LevelSource;
   played_from: string;
   played_to: string;
+  progress_from: string;
+  progress_to: string;
 };
 
-export const EMPTY_RUN: RunValue = { demon_name: "", level_source: "list", played_from: "", played_to: "" };
+export const EMPTY_RUN: RunValue = { demon_name: "", level_source: "list", played_from: "", played_to: "", progress_from: "0", progress_to: "100" };
 
 const today = () => new Date().toISOString().slice(0, 10);
 
 export function validateRun(run: RunValue): string {
   if (!run.demon_name.trim()) return "Elige un nivel o escribe su nombre.";
+  const range = progressError(parsePercent(run.progress_from), parsePercent(run.progress_to));
+  if (range) return range;
   if (run.played_from && run.played_to && run.played_to < run.played_from) return "La fecha final no puede ser anterior a la inicial.";
   if (run.played_from > today() || run.played_to > today()) return "Las fechas no pueden estar en el futuro.";
   return "";
@@ -28,6 +33,8 @@ export const runPayload = (run: RunValue) => ({
   level_source: run.level_source,
   played_from: run.played_from || null,
   played_to: run.played_to || null,
+  progress_from: parsePercent(run.progress_from),
+  progress_to: parsePercent(run.progress_to),
 });
 
 type RunFieldsProps = { value: RunValue; onChange: (next: RunValue) => void };
@@ -93,6 +100,15 @@ export function RunFields({ value, onChange }: RunFieldsProps) {
             placeholder="Nombre del nivel"
           />
         )}
+      </div>
+      <div className="field">
+        <label>PORCENTAJE DESDE EL QUE EMPEZASTE *</label>
+        <input type="number" min={0} max={99} step={1} inputMode="decimal" required value={value.progress_from} onChange={(event) => onChange({ ...value, progress_from: event.target.value })} />
+      </div>
+      <div className="field">
+        <label>PORCENTAJE HASTA EL QUE LLEGASTE *</label>
+        <input type="number" min={1} max={100} step={1} inputMode="decimal" required value={value.progress_to} onChange={(event) => onChange({ ...value, progress_to: event.target.value })} />
+        <small className="muted">Run completa: de 0 a 100. Con menos de 100 no se suman los puntos del nivel.</small>
       </div>
       <div className="field">
         <label>RUN HECHA DESDE (OPCIONAL)</label>

@@ -2,7 +2,9 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
+import { DemonDetail, type DemonInfo } from "@/components/Details";
 import { DIFFICULTIES, diffInfo, isDifficulty } from "@/lib/difficulty";
+import { fmtPoints } from "@/lib/points";
 import { safeColor } from "@/lib/perms";
 import { supabase } from "@/lib/supabase";
 
@@ -28,6 +30,7 @@ export default function DemonsPage() {
   const [query, setQuery] = useState("");
   const [shown, setShown] = useState(PAGE);
   const [tab, setTab] = useState("extreme");
+  const [open, setOpen] = useState<DemonInfo | null>(null);
 
   useEffect(() => {
     const wanted = new URLSearchParams(window.location.search).get("d");
@@ -50,6 +53,8 @@ export default function DemonsPage() {
         setLoading(false);
       });
   }, []);
+
+  const positions = useMemo(() => new Map(demons.filter((demon) => demon.difficulty === tab).map((demon, index) => [demon.id, index + 1])), [demons, tab]);
 
   const filtered = useMemo(() => {
     const text = query.trim().toLowerCase();
@@ -77,21 +82,31 @@ export default function DemonsPage() {
       <div className="field"><input placeholder="Buscar nivel o creador…" value={query} onChange={(e) => { setQuery(e.target.value); setShown(PAGE); }} /></div>
       {error && <div className="notice">{error}</div>}
       <div className="big-list">
-        {loading ? <div className="empty panel">Cargando…</div> : filtered.slice(0, shown).map((demon, index) => (
-          <article className="big-card demon" key={demon.id}>
-            <span className="big-rank">#{String(index + 1).padStart(2, "0")}</span>
-            {demon.image_url ? <img className="big-thumb" src={demon.image_url} alt="" /> : <span className="big-thumb blank">◆</span>}
-            <div className="big-body">
-              <h3><strong style={{ color: safeColor(demon.name_color) }}>{demon.name}</strong><span className="diff-badge" style={{ color: diffInfo(demon.difficulty).color, borderColor: diffInfo(demon.difficulty).color }}>{diffInfo(demon.difficulty).label}</span></h3>
-              <div className="muted big-meta"><span>por <span style={{ color: safeColor(demon.creator_color) }}>{demon.creator || "—"}</span></span></div>
-              {demon.description ? <p>{demon.description}</p> : <p className="muted">Sin descripción.</p>}
-            </div>
-            <div className="big-points">{Number(demon.points).toLocaleString("es-CO")}<small>PUNTOS</small></div>
-          </article>
-        ))}
+        {loading ? <div className="empty panel">Cargando…</div> : filtered.slice(0, shown).map((demon) => {
+          const rank = positions.get(demon.id) ?? 0;
+          return (
+            <article
+              className="big-card demon clickable"
+              key={demon.id}
+              tabIndex={0}
+              onClick={() => setOpen({ ...demon, rank })}
+              onKeyDown={(event) => { if (event.key === "Enter") setOpen({ ...demon, rank }); }}
+            >
+              <span className="big-rank">#{String(rank).padStart(2, "0")}</span>
+              {demon.image_url ? <img className="big-thumb" src={demon.image_url} alt="" /> : <span className="big-thumb blank">◆</span>}
+              <div className="big-body">
+                <h3><strong style={{ color: safeColor(demon.name_color) }}>{demon.name}</strong><span className="diff-badge" style={{ color: diffInfo(demon.difficulty).color, borderColor: diffInfo(demon.difficulty).color }}>{diffInfo(demon.difficulty).label}</span></h3>
+                <div className="muted big-meta"><span>por <span style={{ color: safeColor(demon.creator_color) }}>{demon.creator || "—"}</span></span></div>
+                {demon.description ? <p>{demon.description}</p> : <p className="muted">Sin descripción.</p>}
+              </div>
+              <div className="big-points">{fmtPoints(demon.points)}<small>PUNTOS</small></div>
+            </article>
+          );
+        })}
         {!loading && !filtered.length && <div className="empty panel">No hay niveles en esta lista.</div>}
       </div>
       {filtered.length > shown && <div className="more-row"><button className="more-btn" onClick={() => setShown(shown + PAGE)}>Mostrar más ({filtered.length - shown} restantes)</button></div>}
+      <DemonDetail demon={open} onClose={() => setOpen(null)} />
       <footer className="footer"><span>DAV LIST · COMMUNITY RANKINGS</span><span>NOT AFFILIATED WITH POINTERCRATE</span></footer>
     </main>
   );

@@ -12,6 +12,8 @@ import { EMPTY_RUN, RunFields, runPayload, validateRun, type RunValue } from "@/
 import { bannerTop } from "@/lib/banner";
 import { uploadImage } from "@/lib/images";
 import { banActive, banText, safeColor } from "@/lib/perms";
+import { fmtPoints } from "@/lib/points";
+import { fmtPercent } from "@/lib/progress";
 import { useSiteSettings } from "@/lib/site";
 import { supabase } from "@/lib/supabase";
 
@@ -25,7 +27,7 @@ type Profile = {
   ban_reason: string | null;
 };
 type Me = { id: string; username: string; country: string | null; country_code: string | null; avatar_url: string | null; lock_avatar: boolean; lock_name: boolean; banner_url: string | null; lock_banner: boolean };
-type Mine = { id: string; demon_name: string; status: string; submitted_at: string; review_note: string | null; points_awarded: number | null };
+type Mine = { id: string; demon_name: string; status: string; submitted_at: string; review_note: string | null; points_awarded: number | null; progress_from: number | null; progress_to: number | null };
 
 export default function Account() {
   const site = useSiteSettings();
@@ -76,7 +78,7 @@ export default function Account() {
       const [player, rankings, subs] = await Promise.all([
         db.from("players").select("id,username,country,country_code,avatar_url,lock_avatar,lock_name,banner_url,lock_banner").eq("id", prof.linked_player_id).maybeSingle(),
         db.from("player_rankings").select("id,points").order("points", { ascending: false }).order("completions", { ascending: false }).order("username", { ascending: true }),
-        db.from("submissions").select("id,demon_name,status,submitted_at,review_note,points_awarded").eq("user_id", session.user.id).order("submitted_at", { ascending: false }),
+        db.from("submissions").select("id,demon_name,status,submitted_at,review_note,points_awarded,progress_from,progress_to").eq("user_id", session.user.id).order("submitted_at", { ascending: false }),
       ]);
       setMe((player.data as Me | null) ?? null);
       const list = (rankings.data ?? []) as { id: string; points: number }[];
@@ -357,7 +359,7 @@ export default function Account() {
                     <button className="secondary" onClick={() => db.auth.signOut()}>Cerrar sesión</button>
                   </div>
                 </div>
-                <div className="big-points">{stats ? stats.points.toLocaleString("es-CO") : 0}<small>PUNTOS · {stats ? `#${stats.rank}` : "—"}</small></div>
+                <div className="big-points">{fmtPoints(stats ? stats.points : 0)}<small>PUNTOS · {stats ? `#${stats.rank}` : "—"}</small></div>
               </div>
 
               <div className="form-card" style={{ marginBottom: 18 }}>
@@ -402,10 +404,10 @@ export default function Account() {
                   {mine.map((item) => (
                     <div className="manage-card" key={item.id}>
                       <div className="manage-head" style={{ cursor: "default" }}>
-                        <span className="manage-title"><strong>{item.demon_name}</strong><small className="muted">{new Date(item.submitted_at).toLocaleString("es-CO")}</small></span>
+                        <span className="manage-title"><strong>{item.demon_name}</strong><small className="muted">{fmtPercent(item.progress_from ?? 0)} → {fmtPercent(item.progress_to ?? 100)} · {new Date(item.submitted_at).toLocaleString("es-CO")}</small></span>
                         <span className={`badge${item.status === "rejected" ? " danger" : ""}`}>{statusLabel[item.status] ?? item.status}</span>
                       </div>
-                      {item.status === "approved" && !!item.points_awarded && <p className="reward-note">🏆 +{item.points_awarded} puntos</p>}
+                      {item.status === "approved" && !!item.points_awarded && <p className="reward-note">🏆 +{fmtPoints(item.points_awarded)} puntos</p>}
                       {item.review_note && <p className="reward-note">{item.review_note}</p>}
                     </div>
                   ))}

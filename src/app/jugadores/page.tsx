@@ -2,9 +2,12 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
+import { PlayerDetail, type PlayerInfo } from "@/components/Details";
 import { CountryLabel } from "@/components/Flag";
 import { PlayerName } from "@/components/PlayerName";
 import { bannerStyle } from "@/lib/banner";
+import { fmtPoints } from "@/lib/points";
+import { rowClass } from "@/lib/podium";
 import { supabase } from "@/lib/supabase";
 
 type Player = {
@@ -31,6 +34,7 @@ export default function PlayersPage() {
   const [error, setError] = useState("");
   const [query, setQuery] = useState("");
   const [shown, setShown] = useState(PAGE);
+  const [open, setOpen] = useState<PlayerInfo | null>(null);
 
   useEffect(() => {
     if (!supabase) {
@@ -67,20 +71,31 @@ export default function PlayersPage() {
       {error && <div className="notice">{error}</div>}
       <div className="big-list">
         {loading ? <div className="empty panel">Cargando…</div> : filtered.slice(0, shown).map((player) => (
-          <article className={`big-card${player.banner_url ? " has-banner" : ""}`} style={bannerStyle(player.banner_url)} key={player.id}>
+          <article
+            className={`big-card ${rowClass(player.rank, player.banner_url)}`}
+            style={bannerStyle(player.banner_url)}
+            key={player.id}
+            tabIndex={0}
+            onClick={() => setOpen(player)}
+            onKeyDown={(event) => { if (event.key === "Enter") setOpen(player); }}
+          >
             <span className="big-rank">#{String(player.rank).padStart(2, "0")}</span>
-            {player.avatar_url ? <img className="big-avatar" src={player.avatar_url} alt="" /> : <span className="big-avatar blank">{player.username.slice(0, 1).toUpperCase()}</span>}
+            <div className="avatar-wrap">
+              {player.avatar_url ? <img className="big-avatar" src={player.avatar_url} alt="" /> : <span className="big-avatar blank">{player.username.slice(0, 1).toUpperCase()}</span>}
+              {player.rank <= 3 && <span className="medal">{player.rank}</span>}
+            </div>
             <div className="big-body">
               <h3><PlayerName name={player.username} color={player.name_color} roleLabel={player.role_label} roleColor={player.role_color} verified={player.verified} /></h3>
               <div className="muted big-meta"><CountryLabel code={player.country_code} name={player.country} /><span>{player.completions} completaciones</span></div>
               {player.description ? <p>{player.description}</p> : <p className="muted">Sin descripción.</p>}
             </div>
-            <div className="big-points">{Number(player.points).toLocaleString("es-CO")}<small>PUNTOS</small></div>
+            <div className="big-points">{fmtPoints(player.points)}<small>PUNTOS</small></div>
           </article>
         ))}
         {!loading && !filtered.length && <div className="empty panel">No hay jugadores.</div>}
       </div>
       {filtered.length > shown && <div className="more-row"><button className="more-btn" onClick={() => setShown(shown + PAGE)}>Mostrar más ({filtered.length - shown} restantes)</button></div>}
+      <PlayerDetail player={open} onClose={() => setOpen(null)} />
       <footer className="footer"><span>DAV LIST · COMMUNITY RANKINGS</span><span>NOT AFFILIATED WITH POINTERCRATE</span></footer>
     </main>
   );

@@ -1,5 +1,27 @@
 # Changelog
 
+## v1.11.0
+
+### Añadido
+- **Podio en el ranking de jugadores** (portada y `/jugadores`): el top 1, 2 y 3 se ve en oro, plata y bronce, con foto, medalla, nombre y puntos mucho más grandes. El top 4 y 5 tiene un resaltado leve. Los banners se siguen leyendo con un overlay oscuro bajo los colores del podio. Adaptado a móvil.
+- **Puntos con decimales**: los puntos de los jugadores y de los demons admiten hasta 2 decimales (por ejemplo 12,5). El panel admin redondea a 2 decimales al sumar, restar, fijar y al aprobar envíos, y toda la web muestra hasta 2 decimales.
+- **Ajustes (⚙)**: botón flotante que abre un modal con fade, escala y fondo borroso. Permite elegir el tema de color: rojo (destacado), morado (original), azul, verde, naranja y rosa. Se guarda en el dispositivo, se aplica al instante y sin parpadeo al cargar. La elección del visitante manda sobre el color principal del owner.
+- **Ficha ampliada**: al pulsar un jugador o un demon se abre un modal grande con imagen o banner, nombre, puntos, posición y descripción completa. Se cierra con la X, con Escape o haciendo clic fuera.
+- **Perfil con las runs del jugador**: en la ficha de un jugador se ven sus mejores runs en cada demon, con la imagen del demon como fondo, el color de su nombre, su dificultad y el rango de la run (por ejemplo, de 12% a 100%) con una barra de progreso.
+- **Progreso de cada run**: al enviar una run (con o sin cuenta) el jugador indica desde qué porcentaje y hasta cuál la hizo. Con menos de 100% se registra la run pero no se suman los puntos del nivel.
+- **Runs en el panel admin**: en cada jugador, quien tenga el permiso *Gestionar completaciones* (el owner siempre) puede ver, añadir, editar (nivel, porcentajes, estado, vídeo y fechas), revisar (aprobar, dejar pendiente o rechazar) y borrar sus runs.
+- **Revisión de envíos más completa**: en la bandeja se puede corregir el nivel donde se registra la run y los porcentajes antes de aprobar. Una run mejor ya aprobada no se sobrescribe con una peor.
+
+### Cambiado
+- `players.manual_points`, `demons.points` y `submissions.points_awarded` pasan a `numeric(10,2)`.
+- La vista `player_rankings` devuelve los puntos como `numeric(12,2)` y la función `player_set_rank` trabaja con decimales.
+- La función `demon_insert` recibe los puntos como `numeric`.
+- Los colores del sitio ahora derivan de una sola variable (`--accent`), así que el color principal del owner y los temas cambian toda la interfaz.
+- En `/demons` el número de cada nivel es su posición real, también al buscar.
+
+### Requiere
+- Ejecutar `supabase/schema.sql` completo (o `supabase/migration-v1.11.0.sql`) en Supabase **antes** de subir el código.
+
 ## v1.10.0
 
 ### Añadido

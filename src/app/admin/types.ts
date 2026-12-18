@@ -18,6 +18,8 @@ export type Submission = {
   played_from: string | null;
   played_to: string | null;
   level_source: string | null;
+  progress_from: number | null;
+  progress_to: number | null;
 };
 
 export type Player = {
@@ -57,7 +59,17 @@ export type VideoLinks = { play: string; download: string };
 
 export type Ranked = { id: string; username: string; points: number; completions: number };
 
-export type Completion = { player_id: string; demon_id: string };
+export type Completion = {
+  id: string;
+  player_id: string;
+  demon_id: string;
+  progress: number;
+  progress_from: number;
+  video_url: string | null;
+  status: string;
+  played_from: string | null;
+  played_to: string | null;
+};
 
 export type Ctx = {
   db: SupabaseClient;

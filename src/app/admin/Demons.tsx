@@ -6,6 +6,7 @@ import { ImagePicker } from "@/components/ImagePicker";
 import { DIFFICULTIES, diffInfo } from "@/lib/difficulty";
 import { uploadImage } from "@/lib/images";
 import { banActive, safeColor } from "@/lib/perms";
+import { fmtPoints, parsePoints } from "@/lib/points";
 import type { Completion, Ctx, Demon, Player } from "./types";
 
 type DemonsTabProps = { ctx: Ctx; demons: Demon[]; players: Player[]; completions: Completion[] };
@@ -107,10 +108,10 @@ function DemonCard({ ctx, demon, players, completerIds }: DemonCardProps) {
 
   const save = () => {
     const title = name.trim();
-    const value = Math.floor(Number(points));
+    const value = parsePoints(points);
     const target = Math.floor(Number(position));
     if (!title) return ctx.fail("El nombre del nivel no puede quedar vacío.");
-    if (!Number.isFinite(value) || value < 0) return ctx.fail("Los puntos deben ser un entero igual o mayor que cero.");
+    if (!Number.isFinite(value) || value < 0) return ctx.fail("Los puntos deben ser un número igual o mayor que cero (hasta 2 decimales).");
     if (!Number.isFinite(target) || target < 1) return ctx.fail("La posición debe ser 1 o mayor.");
     return ctx.run(demon.id, async () => {
       const image = file ? await uploadImage(file, "levels") : demon.image_url;
@@ -163,6 +164,7 @@ function DemonCard({ ctx, demon, players, completerIds }: DemonCardProps) {
           player_id: pick,
           demon_id: demon.id,
           progress: 100,
+          progress_from: 0,
           status: "approved",
           reviewed_at: new Date().toISOString(),
           reviewed_by: ctx.userId,
@@ -171,7 +173,7 @@ function DemonCard({ ctx, demon, players, completerIds }: DemonCardProps) {
       );
       if (error) throw error;
       setPick("");
-      return `Completación añadida (+${demon.points} pts).`;
+      return `Completación añadida (+${fmtPoints(demon.points)} pts).`;
     });
   };
 
@@ -179,7 +181,7 @@ function DemonCard({ ctx, demon, players, completerIds }: DemonCardProps) {
     ctx.run(demon.id, async () => {
       const { error } = await ctx.db.from("completions").delete().eq("player_id", player.id).eq("demon_id", demon.id);
       if (error) throw error;
-      return `Completación de ${player.username} eliminada (-${demon.points} pts).`;
+      return `Completación de ${player.username} eliminada (-${fmtPoints(demon.points)} pts).`;
     });
 
   const removeDemon = () => {
@@ -203,7 +205,7 @@ function DemonCard({ ctx, demon, players, completerIds }: DemonCardProps) {
           <small className="muted" style={{ color: safeColor(demon.creator_color) }}>{demon.creator || "Sin creador"}</small>
         </span>
         <span className="manage-side">
-          {demon.is_active ? <span className="points">{demon.points} pts</span> : <span className="badge danger">OCULTO</span>}
+          {demon.is_active ? <span className="points">{fmtPoints(demon.points)} pts</span> : <span className="badge danger">OCULTO</span>}
           <span className="chevron">{open ? "▲" : "▼"}</span>
         </span>
       </button>
@@ -235,7 +237,7 @@ function DemonCard({ ctx, demon, players, completerIds }: DemonCardProps) {
             </div>
             <div className="field">
               <label>PUNTOS DEL NIVEL</label>
-              <input type="number" min="0" value={points} onChange={(event) => setPoints(event.target.value)} />
+              <input type="number" min="0" step="0.01" value={points} onChange={(event) => setPoints(event.target.value)} />
             </div>
           </div>
           <label className="check">

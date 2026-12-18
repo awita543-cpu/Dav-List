@@ -57,7 +57,7 @@ export default function Admin() {
         .select("id,username,country,country_code,manual_points,avatar_url,is_banned,ban_until,ban_reason,created_by,name_color,description,lock_avatar,lock_name,banner_url,lock_banner")
         .order("username"),
       db.from("demons").select("id,name,position,creator,points,image_url,is_active,name_color,creator_color,description,difficulty").order("position"),
-      db.from("completions").select("player_id,demon_id").eq("status", "approved"),
+      db.from("completions").select("id,player_id,demon_id,progress,progress_from,video_url,status,played_from,played_to"),
       db
         .from("player_rankings")
         .select("id,username,points,completions")
@@ -162,6 +162,7 @@ export default function Admin() {
     [me, blocked],
   );
   const ctx: Ctx | null = db && session && me && !blocked ? { db, userId: session.user.id, me, can, busy, run, fail } : null;
+  const finished = completions.filter((item) => item.status === "approved" && Number(item.progress) >= 100);
   const pending = submissions.filter((item) => item.status === "pending").length;
 
   const allTabs: { id: Tab; label: string; show: boolean }[] = [
@@ -259,8 +260,8 @@ export default function Admin() {
           {activeTab === "inbox" && (
             <Inbox ctx={ctx} submissions={submissions} players={players} demons={demons} videoLinks={videoLinks} />
           )}
-          {activeTab === "players" && <PlayersTab ctx={ctx} players={players} rankings={rankings} />}
-          {activeTab === "demons" && <DemonsTab ctx={ctx} demons={demons} players={players} completions={completions} />}
+          {activeTab === "players" && <PlayersTab ctx={ctx} players={players} rankings={rankings} demons={demons} runs={completions} />}
+          {activeTab === "demons" && <DemonsTab ctx={ctx} demons={demons} players={players} completions={finished} />}
           {activeTab === "add" && <AddTab ctx={ctx} />}
           {activeTab === "team" && <TeamTab ctx={ctx} session={session} />}
           {activeTab === "accounts" && <AccountsTab ctx={ctx} players={players} session={session} />}

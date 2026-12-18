@@ -8,6 +8,7 @@ import { countryByCode } from "@/lib/countries";
 import { uploadImage } from "@/lib/images";
 import { DIFFICULTIES } from "@/lib/difficulty";
 import { safeColor } from "@/lib/perms";
+import { parsePoints } from "@/lib/points";
 import type { Ctx } from "./types";
 
 export function AddTab({ ctx }: { ctx: Ctx }) {
@@ -46,7 +47,7 @@ function AddPlayerForm({ ctx }: { ctx: Ctx }) {
           country: country?.name ?? null,
           country_code: country?.code ?? null,
           avatar_url: avatar,
-          manual_points: rank || !canPoints ? 0 : Math.max(0, Math.floor(Number(initialPoints) || 0)),
+          manual_points: rank || !canPoints ? 0 : Math.max(0, parsePoints(initialPoints) || 0),
           ...(canProfile ? { name_color: safeColor(color) ?? null, description: description.trim() || null } : {}),
         })
         .select("id")
@@ -95,7 +96,7 @@ function AddPlayerForm({ ctx }: { ctx: Ctx }) {
         {canPoints && !rank && (
           <div className="field">
             <label>PUNTOS INICIALES (OPCIONAL)</label>
-            <input type="number" min="0" value={initialPoints} onChange={(event) => setInitialPoints(event.target.value)} />
+            <input type="number" min="0" step="0.01" value={initialPoints} onChange={(event) => setInitialPoints(event.target.value)} />
           </div>
         )}
         <button className="primary" disabled={busy}>
@@ -129,7 +130,7 @@ function AddDemonForm({ ctx }: { ctx: Ctx }) {
         p_name: title,
         p_creator: creator.trim() || null,
         p_position: position ? Math.max(1, Math.floor(Number(position))) : null,
-        p_points: Math.max(0, Math.floor(Number(points) || 0)),
+        p_points: Math.max(0, parsePoints(points) || 0),
         p_image_url: image,
         p_active: active,
         p_description: description.trim() || null,
@@ -182,7 +183,7 @@ function AddDemonForm({ ctx }: { ctx: Ctx }) {
         </div>
         <div className="field">
           <label>VALOR EN PUNTOS</label>
-          <input type="number" min="0" value={points} onChange={(event) => setPoints(event.target.value)} />
+          <input type="number" min="0" step="0.01" value={points} onChange={(event) => setPoints(event.target.value)} />
         </div>
         <label className="check">
           <input type="checkbox" checked={active} onChange={(event) => setActive(event.target.checked)} />

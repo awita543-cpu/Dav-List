@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
 import { RulesGate } from "@/components/RulesGate";
 import { SeenPing } from "@/components/SeenPing";
+import { SettingsMenu } from "@/components/SettingsMenu";
 import { SiteChrome } from "@/components/SiteChrome";
+import { THEME_SCRIPT } from "@/lib/themes";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -11,12 +13,16 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="es">
+    <html lang="es" suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
+      </head>
       <body>
         <SiteChrome />
         {children}
         <RulesGate />
         <SeenPing />
+        <SettingsMenu />
       </body>
     </html>
   );

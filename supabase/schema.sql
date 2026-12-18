@@ -23,11 +23,11 @@ create table if not exists public.players (
   username text not null unique,
   country text,
   avatar_url text,
-  manual_points integer not null default 0,
+  manual_points numeric(10,2) not null default 0,
   created_at timestamptz not null default now()
 );
 alter table public.players add column if not exists avatar_url text;
-alter table public.players add column if not exists manual_points integer not null default 0;
+alter table public.players add column if not exists manual_points numeric(10,2) not null default 0;
 alter table public.players add column if not exists country_code text;
 alter table public.players add column if not exists is_banned boolean not null default false;
 alter table public.players add column if not exists ban_until timestamptz;
@@ -45,7 +45,7 @@ create table if not exists public.demons (
   position integer not null unique check (position > 0),
   name text not null unique,
   creator text,
-  points integer not null default 0 check (points >= 0),
+  points numeric(10,2) not null default 0 check (points >= 0),
   image_url text,
   is_active boolean not null default true,
   created_at timestamptz not null default now()
@@ -77,6 +77,12 @@ create table if not exists public.completions (
   unique(player_id,demon_id)
 );
 
+alter table public.completions add column if not exists progress_from numeric(5,2) not null default 0;
+alter table public.completions add column if not exists played_from date;
+alter table public.completions add column if not exists played_to date;
+alter table public.completions drop constraint if exists completions_range_check;
+alter table public.completions add constraint completions_range_check check (progress_from >= 0 and progress_from < progress);
+
 create table if not exists public.submissions (
   id uuid primary key default gen_random_uuid(),
   player_name text not null check (char_length(player_name) between 1 and 40),
@@ -100,9 +106,33 @@ alter table public.submissions drop constraint if exists submissions_level_sourc
 alter table public.submissions add constraint submissions_level_source_check check (level_source in ('list','unrated','custom'));
 alter table public.submissions drop constraint if exists submissions_played_range_check;
 alter table public.submissions add constraint submissions_played_range_check check (played_from is null or played_to is null or played_to >= played_from);
+alter table public.submissions add column if not exists progress_from numeric(5,2) not null default 0;
+alter table public.submissions add column if not exists progress_to numeric(5,2) not null default 100;
+alter table public.submissions drop constraint if exists submissions_progress_check;
+alter table public.submissions add constraint submissions_progress_check check (progress_from >= 0 and progress_to <= 100 and progress_to > progress_from);
+alter table public.submissions add column if not exists points_awarded numeric(10,2);
 alter table public.submissions alter column description set default '';
 alter table public.submissions drop constraint if exists submissions_description_check;
 alter table public.submissions add constraint submissions_description_check check (char_length(description) <= 1500);
+
+drop view if exists public.player_rankings;
+
+do $$
+begin
+  if exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'players' and column_name = 'manual_points' and not (data_type = 'numeric' and numeric_scale = 2)) then
+    alter table public.players alter column manual_points drop default;
+    alter table public.players alter column manual_points type numeric(10,2) using round(manual_points::numeric, 2);
+    alter table public.players alter column manual_points set default 0;
+  end if;
+  if exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'demons' and column_name = 'points' and not (data_type = 'numeric' and numeric_scale = 2)) then
+    alter table public.demons alter column points drop default;
+    alter table public.demons alter column points type numeric(10,2) using round(points::numeric, 2);
+    alter table public.demons alter column points set default 0;
+  end if;
+  if exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'submissions' and column_name = 'points_awarded' and not (data_type = 'numeric' and numeric_scale = 2)) then
+    alter table public.submissions alter column points_awarded type numeric(10,2) using round(points_awarded::numeric, 2);
+  end if;
+end $$;
 
 create table if not exists public.profiles (
   user_id uuid primary key references auth.users(id) on delete cascade,
@@ -546,7 +576,7 @@ revoke execute on function public.create_player_for_profile(uuid, text, text) fr
 drop view if exists public.player_rankings;
 create view public.player_rankings as
 select p.id, p.username, p.country, p.country_code, p.avatar_url,
-  (coalesce(p.manual_points,0) + coalesce(sum(d.points),0))::bigint as points,
+  (coalesce(p.manual_points,0) + coalesce(sum(d.points),0))::numeric(12,2) as points,
   count(c.id)::integer as completions,
   p.name_color, p.description,
   pr.role_label, pr.role_color,
@@ -578,7 +608,7 @@ grant select on public.unrated_levels to anon, authenticated;
 grant insert, update, delete on public.unrated_levels to authenticated;
 grant execute on function public.player_rank_of(uuid), public.banner_top_n() to anon, authenticated;
 grant insert,update,delete on public.site_settings to authenticated;
-grant insert (player_name,country,demon_name,description,video_path,video_url) on public.submissions to anon,authenticated;
+grant insert (player_name,country,demon_name,description,video_path,video_url,level_source,played_from,played_to,progress_from,progress_to) on public.submissions to anon,authenticated;
 grant select,update on public.submissions to authenticated;
 
 insert into storage.buckets (id,name,public,file_size_limit,allowed_mime_types)
@@ -608,12 +638,13 @@ create index if not exists submissions_status_date_idx on public.submissions(sta
 
 drop function if exists public.demon_insert(text, text, integer, integer, text, boolean);
 drop function if exists public.demon_insert(text, text, integer, integer, text, boolean, text, text, text);
+drop function if exists public.demon_insert(text, text, integer, integer, text, boolean, text, text, text, text);
 
 create or replace function public.demon_insert(
   p_name text,
   p_creator text,
   p_position integer,
-  p_points integer,
+  p_points numeric,
   p_image_url text,
   p_active boolean default true,
   p_description text default null,
@@ -636,7 +667,7 @@ begin
   target := least(greatest(coalesce(p_position, last_position + 1), 1), last_position + 1);
   update public.demons set position = position + 1 where difficulty = v_diff and position >= target;
   insert into public.demons (name, creator, position, points, image_url, is_active, description, name_color, creator_color, difficulty, created_by)
-  values (trim(p_name), nullif(trim(p_creator), ''), target, greatest(p_points, 0), p_image_url, coalesce(p_active, true),
+  values (trim(p_name), nullif(trim(p_creator), ''), target, round(greatest(coalesce(p_points, 0), 0), 2), p_image_url, coalesce(p_active, true),
           nullif(trim(p_description), ''), nullif(trim(p_name_color), ''), nullif(trim(p_creator_color), ''),
           v_diff, auth.uid())
   returning id into new_id;
@@ -693,12 +724,12 @@ create or replace function public.player_set_rank(p_id uuid, p_rank integer)
 returns void
 language plpgsql security definer set search_path = public as $$
 declare
-  base_points bigint;
+  base_points numeric;
   others integer;
   wanted integer;
-  above_points bigint;
-  below_points bigint;
-  target_points bigint;
+  above_points numeric;
+  below_points numeric;
+  target_points numeric;
 begin
   if not (public.has_perm('move_rank') or public.has_perm('manage_points')) then
     raise exception 'No tienes permiso para mover jugadores en el ranking';
@@ -710,7 +741,7 @@ begin
   select count(*) into others from public.player_rankings where id <> p_id;
   wanted := least(greatest(p_rank, 1), others + 1);
   if wanted = 1 then
-    select coalesce(max(points), 0) + 1 into target_points from public.player_rankings where id <> p_id;
+    select coalesce(max(points), 0) + 0.01 into target_points from public.player_rankings where id <> p_id;
   else
     select points into above_points from (
       select points, row_number() over (order by points desc, completions desc, username asc) as n
@@ -721,22 +752,22 @@ begin
       from public.player_rankings where id <> p_id
     ) ranked where n = wanted;
     if below_points is null then
-      target_points := greatest(above_points - 1, 0);
+      target_points := greatest(above_points - 0.01, 0);
     else
-      target_points := least(below_points + 1, above_points);
+      target_points := least(below_points + 0.01, above_points);
     end if;
   end if;
   perform set_config('dav.bypass', '1', true);
-  update public.players set manual_points = (target_points - base_points)::integer where id = p_id;
+  update public.players set manual_points = round(target_points - base_points, 2) where id = p_id;
   perform set_config('dav.bypass', '', true);
 end;
 $$;
 
-revoke execute on function public.demon_insert(text, text, integer, integer, text, boolean, text, text, text, text) from public, anon;
+revoke execute on function public.demon_insert(text, text, integer, numeric, text, boolean, text, text, text, text) from public, anon;
 revoke execute on function public.demon_move(uuid, integer) from public, anon;
 revoke execute on function public.demon_delete(uuid) from public, anon;
 revoke execute on function public.player_set_rank(uuid, integer) from public, anon;
-grant execute on function public.demon_insert(text, text, integer, integer, text, boolean, text, text, text, text) to authenticated;
+grant execute on function public.demon_insert(text, text, integer, numeric, text, boolean, text, text, text, text) to authenticated;
 grant execute on function public.demon_move(uuid, integer) to authenticated;
 grant execute on function public.demon_delete(uuid) to authenticated;
 grant execute on function public.player_set_rank(uuid, integer) to authenticated;
@@ -814,7 +845,6 @@ $$;
 revoke execute on function public.rename_me(text) from public, anon;
 grant execute on function public.rename_me(text) to authenticated;
 
--- v1.9.2: al pasar un nivel a otra lista queda al final de esa lista y la lista de origen se reordena sola
 create or replace function public.demons_difficulty_change()
 returns trigger language plpgsql set search_path = public as $$
 begin
@@ -832,10 +862,6 @@ drop trigger if exists demons_difficulty_trg on public.demons;
 create trigger demons_difficulty_trg before update of difficulty on public.demons
 for each row execute function public.demons_difficulty_change();
 
--- v1.9.3: puntos manuales al aprobar un envío y mensaje para el jugador
-alter table public.submissions add column if not exists points_awarded integer;
-
--- v1.9.4: registro de actividad y borrado de envíos para el owner
 create table if not exists public.audit_log (
   id uuid primary key default gen_random_uuid(),
   user_id uuid,
@@ -855,3 +881,5 @@ create index if not exists audit_log_date_idx on public.audit_log(created_at des
 grant delete on public.submissions to authenticated;
 drop policy if exists "Owner delete submissions" on public.submissions;
 create policy "Owner delete submissions" on public.submissions for delete to authenticated using (public.is_owner());
+
+notify pgrst, 'reload schema';
