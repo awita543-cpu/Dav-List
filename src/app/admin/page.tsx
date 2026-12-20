@@ -208,6 +208,32 @@ export default function Admin() {
   ];
   const tabs = allTabs.filter((item) => item.show);
   const activeTab = tabs.some((item) => item.id === tab) ? tab : (tabs[0]?.id ?? "players");
+  const active = !!ctx;
+
+  useEffect(() => {
+    document.title = pending ? `(${pending}) Admin · DAV List` : "Admin · DAV List";
+  }, [pending]);
+
+  useEffect(() => {
+    if (!active) return;
+    const timer = setInterval(() => {
+      if (document.visibilityState === "visible") load();
+    }, 60000);
+    return () => clearInterval(timer);
+  }, [active, load]);
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (!event.altKey || event.ctrlKey || event.metaKey) return;
+      const match = /^Digit([1-9])$/.exec(event.code);
+      const target = match ? tabs[Number(match[1]) - 1] : undefined;
+      if (!target) return;
+      event.preventDefault();
+      setTab(target.id);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [tabs, setTab]);
 
   return (
     <main className="shell">
@@ -291,7 +317,7 @@ export default function Admin() {
 
           </aside>
           <div className="admin-main">
-          <div className="tab-help"><span>💡</span><span>{TAB_HELP[activeTab]}</span></div>
+          <div className="tab-help"><span>💡</span><span>{TAB_HELP[activeTab]} <span className="kbd-hint">Atajos: Alt+1…9 cambia de pestaña · Ctrl+K busca · la bandeja se actualiza sola cada minuto.</span></span></div>
 
           {activeTab === "inbox" && (
             <Inbox ctx={ctx} submissions={submissions} players={players} demons={demons} unrated={unrated} videoLinks={videoLinks} />

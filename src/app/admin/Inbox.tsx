@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { countryByName } from "@/lib/countries";
 import { banActive } from "@/lib/perms";
 import { embedFor } from "@/lib/embed";
@@ -8,6 +8,8 @@ import { DIFFICULTIES, diffInfo, unratedInfo } from "@/lib/difficulty";
 import { fmtPoints, parsePoints, round2 } from "@/lib/points";
 import { fmtPercent, parsePercent, progressError } from "@/lib/progress";
 import type { Ctx, Demon, Player, Submission, UnratedLevel, VideoLinks } from "./types";
+
+type Template = { id: string; kind: string; label: string; body: string };
 
 type InboxProps = {
   ctx: Ctx;
@@ -26,6 +28,57 @@ export function Inbox({ ctx, submissions, players, demons, unrated, videoLinks }
   const [fromText, setFromText] = useState("0");
   const [toText, setToText] = useState("100");
   const [levelKey, setLevelKey] = useState("");
+  const [search, setSearch] = useState("");
+  const [templates, setTemplates] = useState<Template[]>([]);
+  const [tplLabel, setTplLabel] = useState("");
+  const [tplBody, setTplBody] = useState("");
+
+  const loadTemplates = useCallback(async () => {
+    const { data, error } = await ctx.db.from("reply_templates").select("id,kind,label,body").order("created_at");
+    if (!error) setTemplates((data ?? []) as Template[]);
+  }, [ctx.db]);
+
+  useEffect(() => {
+    loadTemplates();
+  }, [loadTemplates]);
+
+  const addTemplate = () =>
+    ctx.run("tpl-add", async () => {
+      const label = tplLabel.trim();
+      const body = tplBody.trim();
+      if (!label || !body) throw new Error("Escribe un nombre y el texto de la plantilla.");
+      const { error } = await ctx.db.from("reply_templates").insert({ kind: "any", label, body, created_by: ctx.userId });
+      if (error) throw error;
+      setTplLabel("");
+      setTplBody("");
+      await loadTemplates();
+      return `Plantilla "${label}" guardada.`;
+    });
+
+  const removeTemplate = (tpl: Template) =>
+    ctx.run("tpl-del", async () => {
+      const { error } = await ctx.db.from("reply_templates").delete().eq("id", tpl.id);
+      if (error) throw error;
+      await loadTemplates();
+      return `Plantilla "${tpl.label}" eliminada.`;
+    });
+
+  const dupes = useMemo(() => {
+    const result: Record<string, number> = {};
+    for (const item of submissions) {
+      if (item.status !== "pending") continue;
+      const name = item.player_name.trim().toLowerCase();
+      const level = item.demon_name.trim().toLowerCase();
+      const url = (item.video_url ?? "").trim().toLowerCase();
+      result[item.id] = submissions.filter(
+        (other) =>
+          other.id !== item.id &&
+          ((url && (other.video_url ?? "").trim().toLowerCase() === url) ||
+            (other.status !== "rejected" && other.player_name.trim().toLowerCase() === name && other.demon_name.trim().toLowerCase() === level)),
+      ).length;
+    }
+    return result;
+  }, [submissions]);
 
   const sortedDemons = [...demons].sort(
     (a, b) =>
@@ -54,7 +107,10 @@ export function Inbox({ ctx, submissions, players, demons, unrated, videoLinks }
     setLevelKey(key);
   };
   const pending = submissions.filter((item) => item.status === "pending").length;
-  const shown = filter === "pending" ? submissions.filter((item) => item.status === "pending") : submissions;
+  const needle = search.trim().toLowerCase();
+  const shown = (filter === "pending" ? submissions.filter((item) => item.status === "pending") : submissions).filter(
+    (item) => !needle || `${item.player_name} ${item.demon_name} ${item.country ?? ""}`.toLowerCase().includes(needle),
+  );
 
   const approve = (item: Submission) =>
     ctx.run(item.id, async () => {
@@ -164,12 +220,42 @@ export function Inbox({ ctx, submissions, players, demons, unrated, videoLinks }
           Todos los envíos
         </button>
       </div>
+      <div className="inbox-tools">
+        <label className="field">
+          <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Buscar por jugador, nivel o país…" />
+        </label>
+        <span className="muted">{shown.length} mostrados</span>
+      </div>
+      {ctx.me.is_owner && (
+        <details className="form-card">
+          <summary>✎ Plantillas de respuesta ({templates.length})</summary>
+          <div className="tpl-row">
+            {templates.map((tpl) => (
+              <span className="chip" key={tpl.id}>
+                {tpl.label}
+                <button type="button" aria-label={`Eliminar ${tpl.label}`} disabled={!!ctx.busy} onClick={() => removeTemplate(tpl)}>✕</button>
+              </span>
+            ))}
+          </div>
+          <div className="admin-grid">
+            <label className="field">
+              <span>Nombre corto</span>
+              <input value={tplLabel} maxLength={40} onChange={(event) => setTplLabel(event.target.value)} />
+            </label>
+            <label className="field">
+              <span>Texto</span>
+              <input value={tplBody} maxLength={500} onChange={(event) => setTplBody(event.target.value)} />
+            </label>
+          </div>
+          <button className="secondary" disabled={!!ctx.busy} onClick={addTemplate}>Guardar plantilla</button>
+        </details>
+      )}
       {shown.length ? (
         shown.map((item) => (
           <article className="submission-card" key={item.id}>
             <div className="submission-top">
               <div>
-                <span className="pill">{item.status.toUpperCase()}</span>{item.user_id && <span className="role-tag">✔ Cuenta{item.player_id ? " vinculada" : ""}</span>}
+                <span className="pill">{item.status.toUpperCase()}</span>{!!dupes[item.id] && <span className="dup-flag">⚠ Posible duplicado ({dupes[item.id]})</span>}{item.user_id && <span className="role-tag">✔ Cuenta{item.player_id ? " vinculada" : ""}</span>}
                 <h3>
                   {item.player_name} <span className="muted">→</span> {item.demon_name}
                 </h3>
@@ -253,6 +339,13 @@ export function Inbox({ ctx, submissions, players, demons, unrated, videoLinks }
                   <span>Puntos a dar (los que tú quieras, hasta 2 decimales)</span>
                   <input type="number" min={0} step="0.01" inputMode="decimal" value={pointsText} onChange={(event) => setPointsText(event.target.value)} placeholder="Ej: 90" />
                 </label>
+                {!!templates.length && (
+                  <div className="tpl-row">
+                    {templates.map((tpl) => (
+                      <button type="button" className="tpl-chip" key={tpl.id} onClick={() => setMessageText(tpl.body)}>{tpl.label}</button>
+                    ))}
+                  </div>
+                )}
                 <label className="field">
                   <span>Mensaje para el jugador (opcional)</span>
                   <textarea rows={3} maxLength={500} value={messageText} onChange={(event) => setMessageText(event.target.value)} placeholder={`¡Enhorabuena! Tu vídeo ha sido aceptado y has ganado ${pointsText || "X"} puntos.`} />

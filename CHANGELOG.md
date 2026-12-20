@@ -1,5 +1,21 @@
 # Changelog
 
+## v1.15.0
+
+### Añadido para usuarios
+- **Búsqueda rápida**: `Ctrl+K` (o `/`, o el botón ⌕) abre un buscador global de jugadores, niveles y páginas, con teclado.
+- **Favoritos** ★ en la Demon List y filtro "Favoritos" (se guardan en tu dispositivo).
+- **Filtro por país** y contador en la lista de jugadores. Los enlaces de la búsqueda rápida abren la lista ya filtrada.
+- **Borrador automático** del formulario de envío de récords: si cierras la página o se cae la conexión no pierdes lo escrito. Botón para descartarlo.
+- **Botón volver arriba** y aviso de pérdida y recuperación de conexión.
+
+### Añadido para admins y owner
+- **Bandeja**: buscador, aviso de **posible duplicado** (mismo vídeo o mismo jugador y nivel) y **plantillas de respuesta** con un clic al aprobar o rechazar. El owner crea y elimina plantillas.
+- **Panel**: el título de la pestaña muestra los envíos pendientes, la bandeja se actualiza sola cada minuto y `Alt+1…9` cambia de pestaña.
+
+### Requiere
+- Ejecutar `supabase/schema.sql` completo (o `supabase/migration-v1.15.0.sql`) en Supabase **antes** de subir el código. Crea `reply_templates` y varios índices.
+
 ## v1.14.0
 
 ### Cambiado

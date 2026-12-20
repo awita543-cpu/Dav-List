@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import { Qol } from "@/components/Qol";
+import { QuickNav } from "@/components/QuickNav";
 import { RulesGate } from "@/components/RulesGate";
 import { SeenPing } from "@/components/SeenPing";
 import { SettingsMenu } from "@/components/SettingsMenu";
@@ -28,6 +30,8 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
         <SeenPing />
         <SettingsMenu />
         <UiEffects />
+        <QuickNav />
+        <Qol />
       </body>
     </html>
   );

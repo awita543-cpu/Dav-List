@@ -8,6 +8,7 @@ import { PlayerName } from "@/components/PlayerName";
 import { bannerStyle } from "@/lib/banner";
 import { fmtPoints } from "@/lib/points";
 import { rowClass } from "@/lib/podium";
+import { queryParam } from "@/lib/qol";
 import { supabase } from "@/lib/supabase";
 
 type Player = {
@@ -34,7 +35,12 @@ export default function PlayersPage() {
   const [error, setError] = useState("");
   const [query, setQuery] = useState("");
   const [shown, setShown] = useState(PAGE);
+  const [countryFilter, setCountryFilter] = useState("");
   const [open, setOpen] = useState<PlayerInfo | null>(null);
+
+  useEffect(() => {
+    setQuery(queryParam("q"));
+  }, []);
 
   useEffect(() => {
     if (!supabase) {
@@ -54,8 +60,9 @@ export default function PlayersPage() {
   const ranked = useMemo(() => players.map((player, index) => ({ ...player, rank: index + 1 })), [players]);
   const filtered = useMemo(() => {
     const text = query.trim().toLowerCase();
-    return text ? ranked.filter((player) => player.username.toLowerCase().includes(text)) : ranked;
-  }, [ranked, query]);
+    return ranked.filter((player) => (!text || player.username.toLowerCase().includes(text)) && (!countryFilter || player.country === countryFilter));
+  }, [ranked, query, countryFilter]);
+  const countries = useMemo(() => Array.from(new Set(players.map((player) => player.country).filter((name): name is string => !!name))).sort((a, b) => a.localeCompare(b)), [players]);
 
   return (
     <main className="shell">
@@ -67,7 +74,16 @@ export default function PlayersPage() {
         <div className="eyebrow">RANKING COMPLETO</div>
         <h1>TODOS LOS <span style={{ color: "var(--accent)" }}>JUGADORES.</span></h1>
       </section>
-      <div className="field"><input placeholder="Buscar jugador…" value={query} onChange={(e) => { setQuery(e.target.value); setShown(PAGE); }} /></div>
+      <div className="filter-row">
+        <div className="field" style={{ flex: 1, minWidth: 200, margin: 0 }}><input placeholder="Buscar jugador…" value={query} onChange={(e) => { setQuery(e.target.value); setShown(PAGE); }} /></div>
+        {countries.length > 1 && (
+          <select value={countryFilter} onChange={(e) => { setCountryFilter(e.target.value); setShown(PAGE); }} aria-label="Filtrar por país">
+            <option value="">Todos los países</option>
+            {countries.map((name) => <option key={name} value={name}>{name}</option>)}
+          </select>
+        )}
+        <span className="muted kbd-hint">{filtered.length} de {ranked.length}</span>
+      </div>
       {error && <div className="notice">{error}</div>}
       <div className="big-list">
         {loading ? <div className="empty panel">Cargando…</div> : filtered.slice(0, shown).map((player) => (

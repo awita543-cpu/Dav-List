@@ -15,6 +15,7 @@ Independent Geometry Dash rankings built with Next.js and Supabase.
 - Edit, hide, delete and re-order demons with images; positions shift automatically.
 - Manual point adjustments and image uploads.
 - Private messages between accounts (photo/video included), owner gifts with points, and an owner-only panel to read and moderate every conversation.
+- Quick search (Ctrl+K), demon favorites, submission drafts, inbox duplicate warnings and reply templates.
 - Row Level Security for database and storage access.
 
 ## Supabase setup
