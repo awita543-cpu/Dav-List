@@ -1,5 +1,14 @@
 # Changelog
 
+## v1.19.0
+
+### Portada
+- **Menú arriba**: en vertical queda fijo en la parte superior.
+- **Botón de Discord** junto a la descarga del mod.
+- **Estilo de nivel**: esquinas cortadas, pinchos en la cabecera y barra de progreso de puntos respecto al primer puesto.
+- **Animaciones** al entrar, tocar y cambiar de sección.
+- Los botones de búsqueda y ajustes ya no se superponen.
+
 ## v1.18.0
 
 ### Portada reconstruida
