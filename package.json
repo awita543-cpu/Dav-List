@@ -1,6 +1,6 @@
 {
   "name": "dav-list",
-  "version": "1.19.0",
+  "version": "1.20.0",
   "private": true,
   "scripts": {
     "dev": "next dev",
@@ -11,7 +11,7 @@
   "dependencies": {
     "@supabase/supabase-js": "^2.57.0",
     "lucide-react": "^0.468.0",
-    "next": "^15.5.0",
+    "next": "^15.5.31",
     "react": "^19.1.0",
     "react-dom": "^19.1.0"
   },

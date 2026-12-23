@@ -1,5 +1,16 @@
 # Changelog
 
+## v1.20.0
+
+### Seguridad
+- Protecciones reforzadas en cuentas, nombres de usuario y envío de récords.
+- Límite de envíos seguidos para frenar el spam.
+- Cabeceras de seguridad en toda la web.
+- Actualización de Next.js con parches de seguridad.
+
+### Requiere
+- Ejecutar `supabase/migration-v1.20.0.sql` en Supabase.
+
 ## v1.19.0
 
 ### Portada

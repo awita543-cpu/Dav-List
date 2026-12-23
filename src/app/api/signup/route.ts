@@ -51,6 +51,8 @@ export async function POST(request: Request) {
   if (!country) return fail("Debes elegir tu país.");
 
   const service = createClient(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
+  const { data: reserved } = await service.rpc("dav_owner_email");
+  if (email === reserved) return fail("No se pudo crear la cuenta.", 403);
   const { data: cfg } = await service.from("site_settings").select("key,value").in("key", ["signups_open", "max_per_ip"]);
   const conf = Object.fromEntries((cfg ?? []).map((row: { key: string; value: string }) => [row.key, row.value]));
   if (conf.signups_open === "no") return fail("El registro de cuentas está cerrado por ahora.", 403);

@@ -1,3 +1,4 @@
+import { timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { deleteAccounts, findInactive } from "@/lib/purge";
@@ -13,7 +14,9 @@ export async function GET(request: Request) {
   if (!url || !serviceKey || !cronSecret) {
     return NextResponse.json({ error: "Faltan SUPABASE_SERVICE_ROLE_KEY o CRON_SECRET en Vercel." }, { status: 500 });
   }
-  if (request.headers.get("authorization") !== `Bearer ${cronSecret}`) {
+  const given = Buffer.from(request.headers.get("authorization") ?? "");
+  const expected = Buffer.from(`Bearer ${cronSecret}`);
+  if (given.length !== expected.length || !timingSafeEqual(given, expected)) {
     return NextResponse.json({ error: "No autorizado." }, { status: 401 });
   }
   const service = createClient(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
