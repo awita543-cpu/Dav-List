@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.18.0
+
+### Portada reconstruida
+- **Por secciones**: Jugadores, Demon List, Enviar récord y Créditos se abren por separado desde el menú.
+- **Nuevo ranking**: el top 3 son tarjetas grandes con el banner de fondo y el resto, filas compactas.
+- **Banners visibles**, banderas en su tamaño y etiquetas legibles.
+- **Nueva paleta** oscura que respeta tus colores de nombre.
+
 ## v1.17.0
 
 ### Interfaz renovada
