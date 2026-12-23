@@ -1,5 +1,19 @@
 # Changelog
 
+## v1.17.0
+
+### Interfaz renovada
+- **Estilo arcade**: fondo azul, títulos gigantes, bloques con contorno grueso, botones amarillos y podio a todo color.
+- **Vertical**: barra flotante de navegación en la portada y rankings en fichas.
+- **Horizontal**: barra superior fija en lugar del menú lateral, portada dividida y rankings en dos columnas.
+
+## v1.16.0
+
+### Rediseño de la interfaz
+- **Nueva identidad visual**: fondo índigo con cuadrícula, tipografías nuevas, filas separadas, botones con relieve y tu color de tema como acento.
+- **Vertical**: en la portada, la navegación pasa a una barra inferior deslizable, los rankings se muestran como fichas y el podio se presenta centrado.
+- **Horizontal**: menú lateral fijo, jugadores y demons en dos columnas en pantallas anchas y diseño compacto para móviles girados.
+
 ## v1.15.0
 
 ### Añadido para usuarios

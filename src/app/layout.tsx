@@ -10,6 +10,7 @@ import { PREFS_SCRIPT } from "@/lib/prefs";
 import { THEME_SCRIPT } from "@/lib/themes";
 import "./globals.css";
 import "./polish.css";
+import "./redesign.css";
 
 export const metadata: Metadata = {
   title: "DAV List — Geometry Dash Rankings",
@@ -20,6 +21,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
   return (
     <html lang="es" suppressHydrationWarning>
       <head>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Figtree:wght@400;500;600;700&display=swap" />
         <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
         <script dangerouslySetInnerHTML={{ __html: PREFS_SCRIPT }} />
       </head>
