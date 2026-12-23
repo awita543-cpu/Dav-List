@@ -22,15 +22,17 @@ export function removeKey(key: string) {
 export const FAV_KEY = "dav-fav-demons";
 export const FAV_EVENT = "dav-fav-change";
 
-export const readFavs = (): string[] => {
-  const list = readJson<unknown>(FAV_KEY, []);
+export const UNRATED_FAV_KEY = "dav-fav-unrated";
+
+export const readFavs = (key: string = FAV_KEY): string[] => {
+  const list = readJson<unknown>(key, []);
   return Array.isArray(list) ? list.filter((item): item is string => typeof item === "string") : [];
 };
 
-export function toggleFav(id: string): string[] {
-  const current = readFavs();
+export function toggleFav(id: string, key: string = FAV_KEY): string[] {
+  const current = readFavs(key);
   const next = current.includes(id) ? current.filter((item) => item !== id) : [...current, id];
-  writeJson(FAV_KEY, next);
+  writeJson(key, next);
   window.dispatchEvent(new Event(FAV_EVENT));
   return next;
 }

@@ -1,5 +1,28 @@
 # Changelog
 
+## v1.21.0
+
+### Imágenes y modo horizontal
+- En pantallas anchas, el menú lateral ya no tapa la parte izquierda del contenido.
+- Las fichas de niveles muestran la foto completa, sin recortes, en vertical y en horizontal.
+- Los banners de los jugadores se ven completos en su ficha.
+- Las miniaturas de niveles se muestran enteras (se puede volver al estilo relleno en Ajustes).
+
+### Unrated renovada
+- Nuevo diseño acorde con el resto de la web, con resumen de la lista y top 3 destacado.
+- Búsqueda, orden, favoritos, nivel al azar y tres vistas: tarjetas, filas y cuadrícula.
+- Ficha de cada nivel con foto completa, descripción, jugadores, vídeos y navegación al anterior y siguiente.
+- Los niveles unrated aparecen en la búsqueda rápida.
+
+### Ajustes
+- **Perfiles rápidos**: Minimalista, Rendimiento, Lectura cómoda y Vitrina.
+- **Listas**: vista independiente para jugadores, demons y unrated; elige qué datos mostrar y cuántos por página.
+- **Navegación**: sección y dificultad iniciales, recordar filtros, botones flotantes, confirmación de enlaces externos y avisos de conexión.
+- **Accesibilidad**: alto contraste, fuente sencilla, enlaces subrayados y controles táctiles grandes.
+- **Aspecto**: fondo negro OLED y luz cálida manual o automática.
+- **Sincronización** de ajustes entre dispositivos al iniciar sesión.
+- El espaciado, las esquinas y las animaciones reducidas ahora también se aplican a los rankings de la portada.
+
 ## v1.20.0
 
 ### Seguridad

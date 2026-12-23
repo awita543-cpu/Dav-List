@@ -1,7 +1,10 @@
 "use client";
 
-import { useCallback, useState, type CSSProperties, type ReactNode } from "react";
-import { DEFAULT_PREFS, resetPrefs, savePrefs, usePrefs, type Prefs } from "@/lib/prefs";
+import { useCallback, useEffect, useState, type CSSProperties, type ReactNode } from "react";
+import { DEFAULT_PREFS, resetPrefs, savePrefs, usePrefs, type ListView, type Prefs } from "@/lib/prefs";
+import { clearRemembered } from "@/lib/remember";
+import { supabase } from "@/lib/supabase";
+import { setSyncEnabled, syncEnabled, SYNC_EVENT, syncStatus } from "@/lib/sync";
 import { playSound } from "@/lib/sound";
 import { THEMES } from "@/lib/themes";
 import { setTheme, useTheme } from "@/lib/useTheme";
@@ -49,9 +52,49 @@ const TABS = [
   { id: "look", label: "🎨 Aspecto" },
   { id: "layout", label: "🖥 Pantalla" },
   { id: "motion", label: "✨ Animación" },
+  { id: "lists", label: "🗂 Listas" },
+  { id: "nav", label: "🧭 Navegación" },
+  { id: "access", label: "♿ Accesibilidad" },
   { id: "sound", label: "🔊 Sonido" },
 ] as const;
 type TabId = (typeof TABS)[number]["id"];
+
+const VIEWS: Option<ListView>[] = [{ value: "cards", label: "Tarjetas" }, { value: "rows", label: "Filas" }, { value: "grid", label: "Cuadrícula" }];
+
+const PRESETS: { label: string; patch: Partial<Prefs> }[] = [
+  { label: "Minimalista", patch: { bg: "plain", banners: false, podiumGlow: false, ripple: false, showDesc: false, showBadges: false, viewPlayers: "rows", viewDemons: "rows", viewUnrated: "rows", density: "compact" } },
+  { label: "Rendimiento", patch: { anim: "off", bg: "plain", banners: false, cards: "solid", ripple: false, podiumGlow: false, sound: false } },
+  { label: "Lectura cómoda", patch: { font: "l", contrast: true, plainFont: true, underline: true, bigTouch: true, anim: "reduced", density: "roomy" } },
+  { label: "Vitrina", patch: { bg: "aurora", cards: "glass", banners: true, podiumGlow: true, anim: "full", viewDemons: "grid", viewUnrated: "grid" } },
+];
+
+function SyncRow() {
+  const [email, setEmail] = useState("");
+  const [on, setOn] = useState(true);
+  const [status, setStatus] = useState("");
+
+  useEffect(() => {
+    setOn(syncEnabled());
+    setStatus(syncStatus());
+    supabase?.auth.getSession().then(({ data }) => setEmail(data.session?.user.email ?? ""));
+    const update = () => setStatus(syncStatus());
+    window.addEventListener(SYNC_EVENT, update);
+    return () => window.removeEventListener(SYNC_EVENT, update);
+  }, []);
+
+  if (!email) {
+    return (
+      <Row title="Sincronización" hint="Inicia sesión para llevar tus ajustes a otros dispositivos.">
+        <a className="secondary" href="/cuenta">Mi cuenta</a>
+      </Row>
+    );
+  }
+  return (
+    <Row title="Sincronizar con mi cuenta" hint={status || "Tus ajustes viajan contigo. Pantalla, lado de botones y tamaño táctil se guardan por dispositivo."}>
+      <Switch on={on} onChange={(v) => { setOn(v); setSyncEnabled(v); }} label={on ? "Activada" : "Desactivada"} />
+    </Row>
+  );
+}
 
 export function SettingsMenu() {
   const [open, setOpen] = useState(false);
@@ -70,7 +113,13 @@ export function SettingsMenu() {
         <div className="settings-body">
           <div className="eyebrow">AJUSTES</div>
           <h2>Personaliza tu experiencia</h2>
-          <p className="muted">Todo se guarda en este dispositivo y solo lo ves tú.</p>
+          <p className="muted">Todo se guarda automáticamente y solo lo ves tú.</p>
+          <div className="preset-row">
+            <span className="muted">Perfiles rápidos:</span>
+            {PRESETS.map((item) => (
+              <button key={item.label} type="button" className="secondary" onClick={() => savePrefs(item.patch)}>{item.label}</button>
+            ))}
+          </div>
           <div className="tabs pref-tabs no-sound-tabs" role="tablist">
             {TABS.map((item) => (
               <button key={item.id} type="button" role="tab" aria-selected={tab === item.id} className={`tab${tab === item.id ? " on" : ""}`} onClick={() => setTab(item.id)}>
@@ -116,7 +165,10 @@ export function SettingsMenu() {
                 </div>
               </Row>
               <Row title="Fondo">
-                <Seg value={prefs.bg} onChange={(v) => set("bg", v)} options={[{ value: "glow", label: "Resplandor" }, { value: "aurora", label: "Aurora" }, { value: "grid", label: "Cuadrícula" }, { value: "plain", label: "Liso" }]} />
+                <Seg value={prefs.bg} onChange={(v) => set("bg", v)} options={[{ value: "glow", label: "Resplandor" }, { value: "aurora", label: "Aurora" }, { value: "grid", label: "Cuadrícula" }, { value: "plain", label: "Liso" }, { value: "oled", label: "Negro OLED" }]} />
+              </Row>
+              <Row title="Luz cálida" hint="Suaviza los azules. Automática se activa de 20:00 a 7:00.">
+                <Seg value={prefs.night} onChange={(v) => set("night", v)} options={[{ value: "off", label: "No" }, { value: "auto", label: "Automática" }, { value: "on", label: "Siempre" }]} />
               </Row>
               <Row title="Estilo de tarjetas">
                 <Seg value={prefs.cards} onChange={(v) => set("cards", v)} options={[{ value: "solid", label: "Sólidas" }, { value: "glass", label: "Cristal" }]} />
@@ -161,6 +213,92 @@ export function SettingsMenu() {
             </div>
           )}
 
+          {tab === "lists" && (
+            <div className="pref-list">
+              <Row title="Vista de jugadores">
+                <Seg value={prefs.viewPlayers} onChange={(v) => set("viewPlayers", v)} options={VIEWS} />
+              </Row>
+              <Row title="Vista de la Demon List">
+                <Seg value={prefs.viewDemons} onChange={(v) => set("viewDemons", v)} options={VIEWS} />
+              </Row>
+              <Row title="Vista de Unrated">
+                <Seg value={prefs.viewUnrated} onChange={(v) => set("viewUnrated", v)} options={VIEWS} />
+              </Row>
+              <Row title="Imágenes de niveles" hint="Completas nunca recorta la foto. Rellenas ocupa todo el hueco.">
+                <Seg value={prefs.thumbs} onChange={(v) => set("thumbs", v)} options={[{ value: "full", label: "Completas" }, { value: "cover", label: "Rellenas" }]} />
+              </Row>
+              <Row title="Mostrar descripciones">
+                <Switch on={prefs.showDesc} onChange={(v) => set("showDesc", v)} label={prefs.showDesc ? "Sí" : "No"} />
+              </Row>
+              <Row title="Mostrar creadores">
+                <Switch on={prefs.showCreator} onChange={(v) => set("showCreator", v)} label={prefs.showCreator ? "Sí" : "No"} />
+              </Row>
+              <Row title="Mostrar puntos">
+                <Switch on={prefs.showPoints} onChange={(v) => set("showPoints", v)} label={prefs.showPoints ? "Sí" : "No"} />
+              </Row>
+              <Row title="Mostrar insignias" hint="Dificultad y roles verificados.">
+                <Switch on={prefs.showBadges} onChange={(v) => set("showBadges", v)} label={prefs.showBadges ? "Sí" : "No"} />
+              </Row>
+              <Row title="Mostrar banderas">
+                <Switch on={prefs.showFlags} onChange={(v) => set("showFlags", v)} label={prefs.showFlags ? "Sí" : "No"} />
+              </Row>
+              <Row title="Elementos por página">
+                <div className="seg" role="group">
+                  {([20, 50, 100] as const).map((size) => (
+                    <button type="button" key={size} aria-pressed={prefs.pageSize === size} className={prefs.pageSize === size ? "on" : ""} onClick={() => set("pageSize", size)}>{size}</button>
+                  ))}
+                </div>
+              </Row>
+            </div>
+          )}
+
+          {tab === "nav" && (
+            <div className="pref-list">
+              <Row title="Sección inicial de la portada">
+                <Seg value={prefs.startView} onChange={(v) => set("startView", v)} options={[{ value: "players", label: "Jugadores" }, { value: "demons", label: "Demons" }, { value: "submit", label: "Enviar" }, { value: "credits", label: "Créditos" }, { value: "last", label: "La última" }]} />
+              </Row>
+              <Row title="Dificultad inicial">
+                <Seg value={prefs.demonTab} onChange={(v) => set("demonTab", v)} options={[{ value: "", label: "Sin fijar" }, { value: "extreme", label: "Extreme" }, { value: "insane", label: "Insane" }, { value: "hard", label: "Hard" }, { value: "medium", label: "Medium" }, { value: "easy", label: "Easy" }]} />
+              </Row>
+              <Row title="Recordar filtros y orden" hint="Búsqueda, país, pestaña, favoritos y orden.">
+                <Switch on={prefs.remember} onChange={(v) => { set("remember", v); if (!v) clearRemembered(); }} label={prefs.remember ? "Sí" : "No"} />
+              </Row>
+              <Row title="Botón de búsqueda rápida" hint="Ctrl+K y / siguen funcionando.">
+                <Switch on={prefs.quickSearch} onChange={(v) => set("quickSearch", v)} label={prefs.quickSearch ? "Sí" : "No"} />
+              </Row>
+              <Row title="Botón de volver arriba">
+                <Switch on={prefs.quickTop} onChange={(v) => set("quickTop", v)} label={prefs.quickTop ? "Sí" : "No"} />
+              </Row>
+              <Row title="Lado de los botones flotantes" hint="Útil si usas el móvil con una mano.">
+                <Seg value={prefs.dock} onChange={(v) => set("dock", v)} options={[{ value: "left", label: "Izquierda" }, { value: "right", label: "Derecha" }]} />
+              </Row>
+              <Row title="Confirmar enlaces externos" hint="Pregunta antes de abrir vídeos, Discord o descargas.">
+                <Switch on={prefs.confirmExternal} onChange={(v) => set("confirmExternal", v)} label={prefs.confirmExternal ? "Sí" : "No"} />
+              </Row>
+              <Row title="Avisos de conexión">
+                <Switch on={prefs.netToast} onChange={(v) => set("netToast", v)} label={prefs.netToast ? "Sí" : "No"} />
+              </Row>
+              <SyncRow />
+            </div>
+          )}
+
+          {tab === "access" && (
+            <div className="pref-list">
+              <Row title="Alto contraste">
+                <Switch on={prefs.contrast} onChange={(v) => set("contrast", v)} label={prefs.contrast ? "Sí" : "No"} />
+              </Row>
+              <Row title="Fuente sencilla" hint="Usa la fuente del sistema, también en títulos.">
+                <Switch on={prefs.plainFont} onChange={(v) => set("plainFont", v)} label={prefs.plainFont ? "Sí" : "No"} />
+              </Row>
+              <Row title="Subrayar enlaces">
+                <Switch on={prefs.underline} onChange={(v) => set("underline", v)} label={prefs.underline ? "Sí" : "No"} />
+              </Row>
+              <Row title="Controles táctiles grandes">
+                <Switch on={prefs.bigTouch} onChange={(v) => set("bigTouch", v)} label={prefs.bigTouch ? "Sí" : "No"} />
+              </Row>
+            </div>
+          )}
+
           {tab === "sound" && (
             <div className="pref-list">
               <Row title="Sonidos de clic" hint="Suenan al pulsar botones, pestañas, interruptores y al abrir ventanas.">
@@ -200,6 +338,8 @@ export function SettingsMenu() {
               type="button"
               className="secondary"
               onClick={() => {
+                if (!window.confirm("¿Restablecer todos los ajustes? Tus favoritos no se borran.")) return;
+                clearRemembered();
                 resetPrefs();
                 setTheme(null);
               }}

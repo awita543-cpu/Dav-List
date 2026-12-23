@@ -10,6 +10,8 @@ import { bannerStyle } from "@/lib/banner";
 import { demonBannerTop, useBlurred } from "@/lib/blur";
 import { levelClass } from "@/lib/podium";
 import { useSiteSettings } from "@/lib/site";
+import { usePrefs, readPrefs } from "@/lib/prefs";
+import { useRemembered } from "@/lib/remember";
 import { FAV_EVENT, queryParam, readFavs, toggleFav } from "@/lib/qol";
 import { supabase } from "@/lib/supabase";
 
@@ -26,23 +28,27 @@ type Demon = {
   difficulty: string;
 };
 
-const PAGE = 20;
-
 export default function DemonsPage() {
   const settings = useSiteSettings();
   const podiumOn = settings.demon_podium !== "no";
   const [demons, setDemons] = useState<Demon[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [query, setQuery] = useState("");
-  const [shown, setShown] = useState(PAGE);
-  const [tab, setTab] = useState("extreme");
+  const prefs = usePrefs();
+  const PAGE = prefs.pageSize;
+  const [query, setQuery] = useRemembered("demons-query", "");
+  const [extra, setExtra] = useState(0);
+  const shown = PAGE + extra;
+  const [tab, setTab] = useRemembered("demons-tab", "extreme");
   const [open, setOpen] = useState<DemonInfo | null>(null);
   const [favs, setFavs] = useState<string[]>([]);
-  const [onlyFavs, setOnlyFavs] = useState(false);
+  const [onlyFavs, setOnlyFavs] = useRemembered("demons-favs", false);
 
   useEffect(() => {
-    setQuery(queryParam("q"));
+    if (queryParam("q")) {
+      setQuery(queryParam("q"));
+      setOnlyFavs(false);
+    }
     setFavs(readFavs());
     const sync = () => setFavs(readFavs());
     window.addEventListener(FAV_EVENT, sync);
@@ -51,7 +57,9 @@ export default function DemonsPage() {
 
   useEffect(() => {
     const wanted = new URLSearchParams(window.location.search).get("d");
+    const preferred = readPrefs().demonTab;
     if (isDifficulty(wanted)) setTab(wanted);
+    else if (preferred) setTab(preferred);
   }, []);
 
   useEffect(() => {
@@ -95,17 +103,17 @@ export default function DemonsPage() {
       </section>
       <div className="tabs">
         {DIFFICULTIES.map((item) => (
-          <button type="button" key={item.value} className={`tab${tab === item.value ? " on" : ""}`} onClick={() => { setTab(item.value); setShown(PAGE); }}>
+          <button type="button" key={item.value} className={`tab${tab === item.value ? " on" : ""}`} onClick={() => { setTab(item.value); setExtra(0); }}>
             {item.label} ({demons.filter((demon) => demon.difficulty === item.value).length})
           </button>
         ))}
       </div>
       <div className="filter-row">
-        <div className="field" style={{ flex: 1, minWidth: 200, margin: 0 }}><input placeholder="Buscar nivel o creador…" value={query} onChange={(e) => { setQuery(e.target.value); setShown(PAGE); }} /></div>
-        <button type="button" className={`tab${onlyFavs ? " on" : ""}`} onClick={() => { setOnlyFavs(!onlyFavs); setShown(PAGE); }}>★ Favoritos ({favs.length})</button>
+        <div className="field" style={{ flex: 1, minWidth: 200, margin: 0 }}><input placeholder="Buscar nivel o creador…" value={query} onChange={(e) => { setQuery(e.target.value); setExtra(0); }} /></div>
+        <button type="button" className={`tab${onlyFavs ? " on" : ""}`} onClick={() => { setOnlyFavs(!onlyFavs); setExtra(0); }}>★ Favoritos ({favs.length})</button>
       </div>
       {error && <div className="notice">{error}</div>}
-      <div className="big-list">
+      <div className="big-list" data-list={prefs.viewDemons}>
         {loading ? <div className="empty panel">Cargando…</div> : filtered.slice(0, shown).map((demon) => {
           const rank = positions.get(demon.id) ?? 0;
           const cover = demon.image_url && rank <= bannerN ? (blurred[demon.image_url] ?? demon.image_url) : null;
@@ -142,7 +150,7 @@ export default function DemonsPage() {
         })}
         {!loading && !filtered.length && <div className="empty panel">{onlyFavs ? "Aún no tienes favoritos en esta lista." : "No hay niveles en esta lista."}</div>}
       </div>
-      {filtered.length > shown && <div className="more-row"><button className="more-btn" onClick={() => setShown(shown + PAGE)}>Mostrar más ({filtered.length - shown} restantes)</button></div>}
+      {filtered.length > shown && <div className="more-row"><button className="more-btn" onClick={() => setExtra(extra + PAGE)}>Mostrar más ({filtered.length - shown} restantes)</button></div>}
       <DemonDetail demon={open} onClose={() => setOpen(null)} />
       <footer className="footer"><span>DAV LIST · COMMUNITY RANKINGS</span><span>NOT AFFILIATED WITH POINTERCRATE</span></footer>
     </main>

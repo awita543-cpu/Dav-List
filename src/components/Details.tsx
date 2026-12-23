@@ -171,7 +171,8 @@ export function PlayerDetail({ player, onClose }: { player: PlayerInfo | null; o
     <Modal open={!!player} onClose={onClose} label={shown ? `Ficha de ${shown.username}` : "Ficha"} wide>
       {shown && (
         <div className={`detail ${medalClass(shown.rank)}`}>
-          <div className={`detail-hero${shown.banner_url ? " has-banner" : ""}`} style={bannerStyle(shown.banner_url)}>
+          {shown.banner_url && <img className="detail-banner" src={shown.banner_url} alt="" />}
+          <div className={`detail-hero${shown.banner_url ? " below-banner" : ""}`}>
             <div className="detail-head">
               {shown.avatar_url ? (
                 <img className="detail-avatar" src={shown.avatar_url} alt="" />

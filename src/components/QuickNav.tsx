@@ -28,9 +28,10 @@ export function QuickNav() {
   const load = useCallback(async () => {
     if (loaded.current || !supabase) return;
     loaded.current = true;
-    const [players, demons] = await Promise.all([
+    const [players, demons, unrated] = await Promise.all([
       supabase.from("player_rankings").select("id,username").limit(500),
       supabase.from("demons").select("id,name,difficulty").eq("is_active", true).limit(500),
+      supabase.from("unrated_levels").select("id,name").limit(500),
     ]);
     const items: Item[] = [];
     for (const row of (players.data ?? []) as { id: string; username: string }[]) {
@@ -38,6 +39,9 @@ export function QuickNav() {
     }
     for (const row of (demons.data ?? []) as { id: string; name: string; difficulty: string }[]) {
       items.push({ key: `d-${row.id}`, label: row.name, hint: "Demon", href: `/demons?d=${encodeURIComponent(row.difficulty)}&q=${encodeURIComponent(row.name)}` });
+    }
+    for (const row of (unrated.data ?? []) as { id: string; name: string }[]) {
+      items.push({ key: `n-${row.id}`, label: row.name, hint: "Unrated", href: `/unrated?q=${encodeURIComponent(row.name)}` });
     }
     setData(items);
   }, []);

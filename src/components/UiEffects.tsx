@@ -14,6 +14,17 @@ export function UiEffects() {
     window.addEventListener(PREFS_EVENT, sync);
     window.addEventListener("resize", sync);
 
+    const clock = setInterval(sync, 300000);
+
+    const onExternal = (event: MouseEvent) => {
+      const link = (event.target as Element | null)?.closest?.('a[target="_blank"]') as HTMLAnchorElement | null;
+      if (!link || !readPrefs().confirmExternal) return;
+      if (!window.confirm(`Vas a abrir un enlace externo:\n${link.href}\n\n¿Continuar?`)) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+    };
+
     const onClick = (event: MouseEvent) => {
       const target = event.target as Element | null;
       const el = target?.closest?.(CLICKABLE) as HTMLElement | null;
@@ -63,11 +74,14 @@ export function UiEffects() {
       }
     });
     observer.observe(document.body, { childList: true });
+    document.addEventListener("click", onExternal, true);
     document.addEventListener("click", onClick, true);
     document.addEventListener("mouseover", onOver, true);
     return () => {
       window.removeEventListener(PREFS_EVENT, sync);
       window.removeEventListener("resize", sync);
+      clearInterval(clock);
+      document.removeEventListener("click", onExternal, true);
       document.removeEventListener("click", onClick, true);
       document.removeEventListener("mouseover", onOver, true);
       observer.disconnect();

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Qol } from "@/components/Qol";
+import { PrefsSync } from "@/components/PrefsSync";
 import { QuickNav } from "@/components/QuickNav";
 import { RulesGate } from "@/components/RulesGate";
 import { SeenPing } from "@/components/SeenPing";
@@ -11,6 +12,8 @@ import { THEME_SCRIPT } from "@/lib/themes";
 import "./globals.css";
 import "./polish.css";
 import "./redesign.css";
+import "./unrated.css";
+import "./prefs.css";
 
 export const metadata: Metadata = {
   title: "DAV List — Geometry Dash Rankings",
@@ -32,6 +35,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
         <SeenPing />
         <SettingsMenu />
         <UiEffects />
+        <PrefsSync />
         <QuickNav />
         <Qol />
       </body>

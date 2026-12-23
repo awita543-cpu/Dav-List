@@ -8,6 +8,8 @@ import { PlayerName } from "@/components/PlayerName";
 import { bannerStyle } from "@/lib/banner";
 import { fmtPoints } from "@/lib/points";
 import { rowClass } from "@/lib/podium";
+import { usePrefs } from "@/lib/prefs";
+import { useRemembered } from "@/lib/remember";
 import { queryParam } from "@/lib/qol";
 import { supabase } from "@/lib/supabase";
 
@@ -27,19 +29,23 @@ type Player = {
   banner_url: string | null;
 };
 
-const PAGE = 20;
-
 export default function PlayersPage() {
   const [players, setPlayers] = useState<Player[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [query, setQuery] = useState("");
-  const [shown, setShown] = useState(PAGE);
-  const [countryFilter, setCountryFilter] = useState("");
+  const prefs = usePrefs();
+  const PAGE = prefs.pageSize;
+  const [query, setQuery] = useRemembered("players-query", "");
+  const [extra, setExtra] = useState(0);
+  const shown = PAGE + extra;
+  const [countryFilter, setCountryFilter] = useRemembered("players-country", "");
   const [open, setOpen] = useState<PlayerInfo | null>(null);
 
   useEffect(() => {
-    setQuery(queryParam("q"));
+    if (queryParam("q")) {
+      setQuery(queryParam("q"));
+      setCountryFilter("");
+    }
   }, []);
 
   useEffect(() => {
@@ -75,9 +81,9 @@ export default function PlayersPage() {
         <h1>TODOS LOS <span style={{ color: "var(--accent)" }}>JUGADORES.</span></h1>
       </section>
       <div className="filter-row">
-        <div className="field" style={{ flex: 1, minWidth: 200, margin: 0 }}><input placeholder="Buscar jugador…" value={query} onChange={(e) => { setQuery(e.target.value); setShown(PAGE); }} /></div>
+        <div className="field" style={{ flex: 1, minWidth: 200, margin: 0 }}><input placeholder="Buscar jugador…" value={query} onChange={(e) => { setQuery(e.target.value); setExtra(0); }} /></div>
         {countries.length > 1 && (
-          <select value={countryFilter} onChange={(e) => { setCountryFilter(e.target.value); setShown(PAGE); }} aria-label="Filtrar por país">
+          <select value={countryFilter} onChange={(e) => { setCountryFilter(e.target.value); setExtra(0); }} aria-label="Filtrar por país">
             <option value="">Todos los países</option>
             {countries.map((name) => <option key={name} value={name}>{name}</option>)}
           </select>
@@ -85,7 +91,7 @@ export default function PlayersPage() {
         <span className="muted kbd-hint">{filtered.length} de {ranked.length}</span>
       </div>
       {error && <div className="notice">{error}</div>}
-      <div className="big-list">
+      <div className="big-list" data-list={prefs.viewPlayers}>
         {loading ? <div className="empty panel">Cargando…</div> : filtered.slice(0, shown).map((player) => (
           <article
             className={`big-card ${rowClass(player.rank, player.banner_url)}`}
@@ -110,7 +116,7 @@ export default function PlayersPage() {
         ))}
         {!loading && !filtered.length && <div className="empty panel">No hay jugadores.</div>}
       </div>
-      {filtered.length > shown && <div className="more-row"><button className="more-btn" onClick={() => setShown(shown + PAGE)}>Mostrar más ({filtered.length - shown} restantes)</button></div>}
+      {filtered.length > shown && <div className="more-row"><button className="more-btn" onClick={() => setExtra(extra + PAGE)}>Mostrar más ({filtered.length - shown} restantes)</button></div>}
       <PlayerDetail player={open} onClose={() => setOpen(null)} />
       <footer className="footer"><span>DAV LIST · COMMUNITY RANKINGS</span><span>NOT AFFILIATED WITH POINTERCRATE</span></footer>
     </main>

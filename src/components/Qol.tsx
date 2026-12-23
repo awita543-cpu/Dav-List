@@ -1,11 +1,13 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { usePrefs } from "@/lib/prefs";
 
 export function Qol() {
   const [top, setTop] = useState(false);
   const [offline, setOffline] = useState(false);
   const [back, setBack] = useState(false);
+  const prefs = usePrefs();
 
   useEffect(() => {
     let frame = 0;
@@ -33,10 +35,10 @@ export function Qol() {
 
   return (
     <>
-      {(offline || back) && <div className={`net-toast${offline ? " off" : ""}`} role="status">{offline ? "Sin conexión. Reintentaremos al volver." : "Conexión recuperada."}</div>}
+      {prefs.netToast && (offline || back) && <div className={`net-toast${offline ? " off" : ""}`} role="status">{offline ? "Sin conexión. Reintentaremos al volver." : "Conexión recuperada."}</div>}
       <div className="qol-dock no-sound">
-        <button type="button" className="qol-btn" aria-label="Búsqueda rápida" title="Búsqueda rápida (Ctrl+K o /)" onClick={() => window.dispatchEvent(new Event("dav-quicknav"))}>⌕</button>
-        {top && <button type="button" className="qol-btn" aria-label="Volver arriba" title="Volver arriba" onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}>↑</button>}
+        {prefs.quickSearch && <button type="button" className="qol-btn" aria-label="Búsqueda rápida" title="Búsqueda rápida (Ctrl+K o /)" onClick={() => window.dispatchEvent(new Event("dav-quicknav"))}>⌕</button>}
+        {prefs.quickTop && top && <button type="button" className="qol-btn" aria-label="Volver arriba" title="Volver arriba" onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}>↑</button>}
       </div>
     </>
   );
