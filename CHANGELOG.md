@@ -1,5 +1,11 @@
 # Changelog
 
+## v1.22.1
+
+### Correcciones AfterDav
+- Corregido el error de permisos al abrir la sección AfterDav y generar códigos.
+- Los rangos, códigos y membresías solo se pueden consultar y modificar con la cuenta del Owner.
+
 ## v1.22.0
 
 ### Membresías AfterDav
