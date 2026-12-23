@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.22.0
+
+### Membresías AfterDav
+- Nueva sección AfterDav en el panel del Owner.
+- Códigos de 6 dígitos con rango, duración, usos y fecha límite de canje.
+- Membresías: cambiar rango, suspender, reactivar, revocar, extender o hacer ilimitadas.
+- Rangos FREE, PRO, PREMIUM y ULTRA con nombre, color, descripción y límite de ticks editables.
+
 ## v1.21.0
 
 ### Imágenes y modo horizontal

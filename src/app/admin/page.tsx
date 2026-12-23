@@ -13,12 +13,13 @@ import { Inbox } from "./Inbox";
 import { PlayersTab } from "./Players";
 import { MessagesTab } from "./MessagesTab";
 import { OwnerTab } from "./OwnerTab";
+import { AfterDavTab } from "./AfterDav";
 import { SiteTab } from "./Site";
 import { TeamTab } from "./Team";
 import { UnratedTab } from "./Unrated";
 import type { Completion, Ctx, Demon, Player, Ranked, Submission, UnratedLevel, VideoLinks } from "./types";
 
-type Tab = "inbox" | "players" | "demons" | "add" | "team" | "accounts" | "site" | "unrated" | "owner" | "messages";
+type Tab = "inbox" | "players" | "demons" | "add" | "team" | "accounts" | "site" | "unrated" | "owner" | "messages" | "afterdav";
 
 const TAB_HELP: Record<Tab, string> = {
   inbox: "Aquí llegan los récords que envía la gente. Mira el vídeo y pulsa Aprobar o Rechazar.",
@@ -29,6 +30,7 @@ const TAB_HELP: Record<Tab, string> = {
   accounts: "Aquí manejas las cuentas de los jugadores: contraseñas, correos y a qué jugador pertenece cada cuenta.",
   site: "Aquí cambias cómo se ve y cómo funciona la web: textos, reglas, enlaces y opciones. Nada se guarda hasta que pulses Guardar.",
   unrated: "Aquí está la lista de niveles sin rate. Puedes ponerles puntos y marcar quién los completó.",
+  afterdav: "Códigos, membresías y rangos de AfterDav.",
   owner: "Tu centro de mando: resumen, controles rápidos, puntos masivos, exportaciones, historial y zona peligrosa.",
   messages: "Escribe a los usuarios, regálales puntos, fotos o vídeos, lee todos los mensajes privados y silencia a quien haga falta.",
 };
@@ -204,6 +206,7 @@ export default function Admin() {
     { id: "site", label: "⚙ Ajustes del sitio", show: can("manage_site") },
     { id: "unrated", label: "🧩 Sin rate", show: !!me?.is_owner },
     { id: "owner", label: "👑 Owner", show: !!me?.is_owner },
+    { id: "afterdav", label: "⚡ AfterDav", show: !!me?.is_owner },
     { id: "messages", label: "✉ Mensajes", show: !!me?.is_owner },
   ];
   const tabs = allTabs.filter((item) => item.show);
@@ -330,6 +333,7 @@ export default function Admin() {
           {activeTab === "site" && <SiteTab ctx={ctx} />}
           {activeTab === "unrated" && <UnratedTab ctx={ctx} levels={unrated} players={players} completions={completions} />}
           {activeTab === "messages" && <MessagesTab ctx={ctx} />}
+          {activeTab === "afterdav" && <AfterDavTab />}
           {activeTab === "owner" && <OwnerTab ctx={ctx} players={players} rankings={rankings} demons={demons} unrated={unrated} completions={completions} pending={pending} />}
 
           <div className="top-gap">
